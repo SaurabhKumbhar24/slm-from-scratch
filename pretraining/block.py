@@ -41,7 +41,11 @@ class SwiGLU(torch.nn.Module):
         return out
     
 class Block(torch.nn.Module):
-    def __init__(self,d_model,n_head, n_kv_head, context_length, use_sdpa=True, use_rmsnorm=True):
+    def __init__(self,
+                 d_model,n_head, n_kv_head, context_length, 
+                 use_sdpa=True, use_rmsnorm=True, use_rope=True, 
+                 enable_gqa=True
+                ):
         super().__init__()
         if use_rmsnorm:
             self.ln1 = RMSNorm(d_model)
@@ -56,7 +60,9 @@ class Block(torch.nn.Module):
             context_length=context_length,
             n_head=n_head,
             n_kv_head=n_kv_head,
-            use_sdpa=use_sdpa
+            use_sdpa=use_sdpa,
+            use_rope=use_rope,
+            enable_gqa=enable_gqa
         )
     def forward(self, x):
         x = x + self.attn(self.ln1(x))

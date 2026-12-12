@@ -12,7 +12,12 @@ class GPT(torch.nn.Module):
         if isinstance(module, torch.nn.Embedding):
             torch.nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
-    def __init__(self, vocab_size, d_model, n_head, n_kv_head, n_layer, context_length, use_sdpa=True, use_rope=True):
+    def __init__(self, 
+                 vocab_size, d_model, n_head, 
+                 n_kv_head, n_layer, context_length, 
+                 use_sdpa=True, use_rope=True, use_rmsnorm=True,
+                 enable_gqa=True
+                ):
         super().__init__()
         self.context_length = context_length
         self.tok_emb = torch.nn.Embedding(vocab_size, d_model)
@@ -23,7 +28,11 @@ class GPT(torch.nn.Module):
             self.ln_f = torch.nn.Linear(d_model, d_model)
         else:
             self.ln_f = RMSNorm(d_model)
-        self.blocks = torch.nn.ModuleList([Block(d_model, n_head, n_kv_head=n_kv_head, context_length=context_length, use_sdpa=use_sdpa) for _ in range(n_layer)])
+        self.blocks = torch.nn.ModuleList([Block(
+            d_model, n_head, n_kv_head=n_kv_head, 
+            context_length=context_length, use_sdpa=use_sdpa, 
+            use_rmsnorm=use_rmsnorm, use_rope=use_rope, enable_gqa=enable_gqa
+            ) for _ in range(n_layer)])
         self.lm_head = torch.nn.Linear(d_model, vocab_size, bias=False)
         self.lm_head.weight = self.tok_emb.weight
         self.apply(self._init_weights)
