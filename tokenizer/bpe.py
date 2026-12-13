@@ -61,18 +61,33 @@ class Tokenizer:
         ids = [list(w.encode("utf-8")) for w in word_counts]
 
         self.merges = {}
+
+        counts = {}
+        for chunk, f in zip(ids, freqs):
+            get_stats(chunk, counts, freq=f)
+            
         for i in range(num_merges):
-            counts = {}
-            for chunk, f in zip(ids, freqs):
-                get_stats(chunk, counts, freq=f)
-            if not counts:
-                break  # every chunk is a single token: nothing left to merge
-            pair = max(counts, key=counts.get)
+            pair = max(counts, key=lambda p: (counts[p], -p[0], -p[1]))
+            best = counts[pair]
+            if best <= 0:
+                break
             new_id = 256 + i
-            ids = [merge(chunk, pair, new_id) for chunk in ids]
+
+            for j, w in enumerate(ids):
+                if pair[0] not in w:
+                    continue
+                nw = merge(w, pair, new_id)
+                if len(nw) == len(w):
+                    continue
+                for p in zip(w,w[1:]):
+                    counts[p] -= freqs[j]
+                for p in zip(nw,nw[1:]):
+                    counts[p] = counts.get(p,0) + freqs[j] 
+                ids[j] = nw
+                
             self.merges[pair] = new_id
             if verbose and i % 100 == 0:
-                print(i, pair, counts[pair])
+                print(i, pair, best)
 
         # special tokens get IDs after all the merges
         first = 256 + len(self.merges)
