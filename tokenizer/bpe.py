@@ -65,7 +65,7 @@ class Tokenizer:
         counts = {}
         for chunk, f in zip(ids, freqs):
             get_stats(chunk, counts, freq=f)
-            
+
         for i in range(num_merges):
             pair = max(counts, key=lambda p: (counts[p], -p[0], -p[1]))
             best = counts[pair]
@@ -151,17 +151,3 @@ class Tokenizer:
         tok.special_tokens = data["special_tokens"]
         tok._build_vocab()
         return tok
-
-
-if __name__ == "__main__":
-    import time
-    from datasets import load_dataset
-
-    ds = load_dataset("roneneldan/TinyStories", split="validation")
-    text = "\n".join(ds["text"])
-
-    tok = Tokenizer()
-    t0 = time.time()
-    tok.train(text, vocab_size=1025, special_tokens=["<|endoftext|>"])
-    print(f"trained {len(tok.merges)} merges in {time.time() - t0:.0f}s, vocab size {tok.vocab_size}")
-    tok.save("tinystories_1024.json")

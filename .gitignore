@@ -1,6 +1,5 @@
 .venv
 CLAUDE.md
-
 data/
-
 __pycache__
+fineweb_heldout.txt
