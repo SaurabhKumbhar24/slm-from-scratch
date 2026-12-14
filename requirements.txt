@@ -1,0 +1,10 @@
+# PyTorch is not listed: use the CUDA build that comes with the GPU image (torch >= 2.5).
+# Locally: torch 2.15.0+cu132 in .venv.
+numpy>=1.26
+regex>=2024.0
+tqdm>=4.66
+huggingface_hub>=0.24
+pandas>=2.0
+matplotlib>=3.8
+# only needed to rebuild the tokenizer or the shards (tokenizer/train_fineweb.py, pretraining/prepare_*.py):
+# datasets
