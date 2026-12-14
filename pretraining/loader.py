@@ -20,6 +20,7 @@ class ShardLoader:
         self.batch_size = batch_size
         self.context_length = context_length
         self.device = torch.device(device)
+        self.seed = seed
         self.rng = np.random.default_rng(seed)
         self.n_tokens = sum(len(s) for s in self.shards)
 
@@ -45,6 +46,14 @@ class ShardLoader:
             self._w = lens / lens.sum()
         return self._w
 
+    def reset(self):
+        self.rng = np.random.default_rng(self.seed)
+
+    def get_state(self):
+        return self.rng.bit_generator.state
+
+    def set_state(self, state):
+        self.rng.bit_generator.state = state
 
 if __name__ == "__main__":
     import sys

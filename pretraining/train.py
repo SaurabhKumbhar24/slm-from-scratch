@@ -10,7 +10,7 @@ from loader import ShardLoader
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tokenizer"))
-from bpe import Tokenizer  # noqa: E402
+from bpe import Tokenizer 
 
 tok = Tokenizer.load(os.path.join(HERE, "..", "tokenizer", "fineweb_32k.json"))
 EOT = tok.special_tokens["<|endoftext|>"]
@@ -23,6 +23,7 @@ EOT = tok.special_tokens["<|endoftext|>"]
 #     return x,y
 
 def estimate_loss(model, loader, eval_iters):
+    loader.reset()                                 
     device = next(model.parameters()).device
     avg_loss = 0
     with torch.no_grad():
@@ -67,19 +68,38 @@ def configure_optimizer(model, lr, weight_decay, betas, fused=True):
     }
     return config
 
+def save_checkpoint(path, raw_model, optimizer, step, config, train_loader, val_bpb):
+    ckpt = {
+        "model": raw_model.state_dict(),          
+        "optimizer": optimizer.state_dict(),      
+        "step": step,                             
+        "config": config,                         
+        "train_rng": train_loader.get_state(),    
+        "val_bpb": val_bpb,                       
+    }
+    torch.save(ckpt, path + ".tmp")               
+    os.replace(path + ".tmp", path)               
 
 def train(
         train_loader, model, steps, 
         B, T, lr, eval_interval, 
         val_loader, config, log_path, 
         save_model_path, weight_decay,
-        warmup_steps, grad_accum_steps, 
+        warmup_steps, grad_accum_steps,
+        bytes_per_token,
         use_compile=True,
-        betas=(0.9, 0.95), fused=None
+        betas=(0.9, 0.95), fused=None,
+        resume=False,
+        peak_flops=312e12,                         # A100 bf16; MFU is meaningless on the GTX 1650
+        prompts=("The water cycle is", "The French Revolution began", "Photosynthesis is the process"),
         ):
 
-    if fused is None:                              
+    if fused is None:
         fused = next(model.parameters()).is_cuda
+
+    n_params = sum(p.numel() for p in model.parameters())
+    tokens_per_step = train_loader.batch_size * train_loader.context_length * grad_accum_steps
+    samples_path = os.path.splitext(log_path)[0] + "_samples.txt"
 
     raw_model = model                              
     if use_compile:
@@ -88,14 +108,25 @@ def train(
     optimizer = torch.optim.AdamW(**configure_optimizer(model=model, lr=lr, weight_decay=weight_decay, betas=betas, fused=fused))
     device = next(model.parameters()).device
 
-    with open(log_path, "w") as f:
-        f.write("step,train_loss,val_loss,lr,grad_norm\n")
+    start_step = 0
+    if resume and os.path.exists(save_model_path):
+        ckpt = torch.load(save_model_path, map_location=device)
+        raw_model.load_state_dict(ckpt["model"])
+        optimizer.load_state_dict(ckpt["optimizer"])     
+        train_loader.set_state(ckpt["train_rng"])
+        start_step = ckpt["step"] + 1                   
+        print(f"resumed from {save_model_path} at step {start_step} (val bpb {ckpt['val_bpb']:.4f})")
+    else:
+        with open(log_path, "w") as f:                   # new run: fresh log with header
+            f.write("step,train_loss,val_loss,val_bpb,lr,grad_norm,tok_per_s,mfu\n")
+        open(samples_path, "w").close()                  # and an empty samples file
 
     min_lr = 0.1*lr
 
-    pbar = tqdm(range(steps))
+    pbar = tqdm(range(start_step, steps), initial=start_step, total=steps)
     for step in pbar:
-        optimizer.zero_grad()                      
+        t0 = time.time()
+        optimizer.zero_grad()
         loss_accum = 0.0
         for micro_step in range(grad_accum_steps):
             x, y = train_loader.get_batch()
@@ -111,38 +142,51 @@ def train(
         for g in optimizer.param_groups:
             g["lr"] = new_lr
         optimizer.step()
+        if device.type == "cuda":
+            torch.cuda.synchronize()               
+        dt = time.time() - t0
+        tok_per_s = tokens_per_step / dt
+        mfu = 6 * n_params * tok_per_s / peak_flops
 
-        pbar.set_postfix(loss=f"{loss_accum.item():.4f}", norm=f"{norm.item():.3f}", lr=f"{new_lr:.2e}")
+        train_loss = loss_accum.item()             
+        pbar.set_postfix(loss=f"{train_loss:.4f}", norm=f"{norm.item():.3f}", lr=f"{new_lr:.2e}",
+                         tok_s=f"{tok_per_s:,.0f}")
 
-        if step % eval_interval == 0 or step == steps - 1:
-            val_loss = estimate_loss(model,val_loader, 20)
-            train_loss = loss_accum.item()         # this step's loss, on batches not trained on before
-            with open(log_path, "a") as f:
-                f.write(f"{step},{train_loss},{val_loss},{new_lr},{norm.item()}\n")
-            tqdm.write(f"Step: {step}, Train Loss: {train_loss}, Val Loss: {val_loss}")
-            torch.save({
-                "model":raw_model.state_dict(),
-                "config":config, "step": step, 
-                "val_loss":val_loss
-                },
-                save_model_path
-            )
-            tqdm.write(generate(raw_model,"The water cycle is", 100))
+        is_eval = step % eval_interval == 0 or step == steps - 1
+        val_loss = val_bpb = ""                    
+        if is_eval:
+            val_loss = estimate_loss(model, val_loader, 20)
+            val_bpb = val_loss / math.log(2) / bytes_per_token   
 
-def generate(model, prompt, max_new_tokens):
+        with open(log_path, "a") as f:            
+            f.write(f"{step},{train_loss},{val_loss},{val_bpb},{new_lr},{norm.item()},{tok_per_s:.0f},{mfu:.4f}\n")
+
+        if is_eval:
+            tqdm.write(f"Step: {step}, Train Loss: {train_loss:.4f}, Val Loss: {val_loss:.4f}, "
+                       f"Val bpb: {val_bpb:.4f}, tok/s: {tok_per_s:,.0f}, MFU: {mfu:.1%}")
+            save_checkpoint(save_model_path, raw_model, optimizer, step, config, train_loader, val_bpb)
+            with open(samples_path, "a", encoding="utf-8") as f:
+                f.write(f"===== step {step} | val bpb {val_bpb:.4f} =====\n")
+                for prompt in prompts:
+                    text = generate(raw_model, prompt, 100)
+                    tqdm.write(f"> {text}")
+                    f.write(text + "\n---\n")
+
+def generate(model, prompt, max_new_tokens, seed=42):
     device = next(model.parameters()).device
-    idx = torch.tensor([[EOT] + tok.encode_ordinary(prompt)], device=device)   # (1, n)
+    g = torch.Generator(device=device).manual_seed(seed)   
+    idx = torch.tensor([[EOT] + tok.encode_ordinary(prompt)], device=device)  
     with torch.no_grad():
         for i in range(max_new_tokens):
             tids = idx[:, -model.context_length:]
             logits, _ = model(tids)
             pred = logits[:, -1, :]
             probs = torch.softmax(pred, dim=-1)
-            next_id = torch.multinomial(probs, num_samples=1)
+            next_id = torch.multinomial(probs, num_samples=1, generator=g)
             idx = torch.cat([idx, next_id], dim=1)
             if next_id.item() == EOT:
                 break
-        return tok.decode(idx[0, 1:].tolist())      # row 0, skip the leading EOT
+        return tok.decode(idx[0, 1:].tolist())      
 
 
 if __name__ == "__main__":
@@ -161,7 +205,13 @@ if __name__ == "__main__":
 
     data_dir = "data/fineweb"
     train_loader = ShardLoader(data_dir,"train",B,T,"cuda")
-    val_loader = ShardLoader(data_dir,"val",B,T,"cuda")
+    val_loader = ShardLoader(data_dir,"val",B,T,"cuda", seed=1234)   # fixed seed: same val windows
+
+    token_bytes = np.array([len(tok.vocab[i]) for i in range(tok.vocab_size)])
+    token_bytes[list(tok.special_tokens.values())] = 0
+    val_shard = np.load(os.path.join(data_dir, "fineweb_0000.npy"), mmap_mode="r")
+    bytes_per_token = float(token_bytes[val_shard].mean())
+    print(f"val bytes per token: {bytes_per_token:.4f}")
 
     os.makedirs("data/models",exist_ok=True)
     # train_ds = np.load("data/tinystories_train.npy", mmap_mode="r")
@@ -192,10 +242,10 @@ if __name__ == "__main__":
         weight_decay=weight_decay,
         warmup_steps=warmup_steps,
         grad_accum_steps=grad_accum_steps,
+        bytes_per_token=bytes_per_token,
         betas=betas,
-        use_compile=False,                        
+        use_compile=False,    
+        resume=False                    
     )
 
-    torch.cuda.synchronize()
-    dt = time.time() - t0
-    print(f"{torch.cuda.max_memory_allocated()/1e9} (GB) {steps*B*T/dt} (tokens/s)")
+    print(f"done in {time.time() - t0:.0f}s, peak GPU memory {torch.cuda.max_memory_allocated()/1e9:.2f} GB")
