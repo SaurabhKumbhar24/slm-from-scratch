@@ -6,6 +6,7 @@ import time
 import sys
 import numpy as np
 from model import GPT
+import argparse
 from loader import ShardLoader
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -114,7 +115,12 @@ def train(
         raw_model.load_state_dict(ckpt["model"])
         optimizer.load_state_dict(ckpt["optimizer"])     
         train_loader.set_state(ckpt["train_rng"])
-        start_step = ckpt["step"] + 1                   
+        start_step = ckpt["step"] + 1
+        # drop log rows written after the checkpoint (they get redone), so no step appears twice
+        with open(log_path) as f:
+            lines = f.readlines()
+        with open(log_path, "w") as f:
+            f.writelines([lines[0]] + [l for l in lines[1:] if int(l.split(",")[0]) < start_step])
         print(f"resumed from {save_model_path} at step {start_step} (val bpb {ckpt['val_bpb']:.4f})")
     else:
         with open(log_path, "w") as f:                   # new run: fresh log with header
@@ -167,8 +173,8 @@ def train(
             save_checkpoint(save_model_path, raw_model, optimizer, step, config, train_loader, val_bpb)
             with open(samples_path, "a", encoding="utf-8") as f:
                 f.write(f"===== step {step} | val bpb {val_bpb:.4f} =====\n")
-                for prompt in prompts:
-                    text = generate(raw_model, prompt, 100)
+                for i, prompt in enumerate(prompts):
+                    text = generate(raw_model, prompt, 100, seed=i)   # own fixed seed per prompt
                     tqdm.write(f"> {text}")
                     f.write(text + "\n---\n")
 
@@ -191,61 +197,80 @@ def generate(model, prompt, max_new_tokens, seed=42):
 
 if __name__ == "__main__":
 
-    B = 8
-    T = 256
-    lr = 6e-4
-    steps = 10_000
-    eval_interval = 500
-    warmup_steps = 600
-    weight_decay = 0.1
-    betas = (0.9, 0.95)
-    grad_accum_steps = 1
-    logs_path = "data/models/log_fw_test.csv"
-    model_path = "data/models/fw_test.pt"
+    PRESETS = {
+        "local": dict(model=dict(vocab_size=32768, d_model=256, n_head=4, n_kv_head=2, n_layer=4, context_length=256),
+                      micro_batch=8, total_batch=4_096, steps=2_000, warmup_steps=100, eval_interval=200,
+                      lr=6e-4, compile=False),
+        "cloud": dict(model=dict(vocab_size=32768, d_model=768, n_head=12, n_kv_head=4, n_layer=16, context_length=1024),
+                      micro_batch=32, total_batch=524_288, steps=4_768, warmup_steps=200, eval_interval=250,
+                      lr=6e-4, compile=True),
+    }
 
-    data_dir = "data/fineweb"
-    train_loader = ShardLoader(data_dir,"train",B,T,"cuda")
-    val_loader = ShardLoader(data_dir,"val",B,T,"cuda", seed=1234)   # fixed seed: same val windows
+    p = argparse.ArgumentParser()
+    p.add_argument("--preset", choices=list(PRESETS), default="local")
+    p.add_argument("--name", default=None, help="file name for log/checkpoint (default: the preset)")
+    p.add_argument("--steps", type=int, default=None)          # None = use the preset's value
+    p.add_argument("--micro_batch", type=int, default=None)
+    p.add_argument("--total_batch", type=int, default=None)
+    p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=None)   # --compile / --no-compile
+    p.add_argument("--resume", action="store_true")
+    p.add_argument("--data_dir", default=os.path.join(HERE, "data", "fineweb"))
+    args = p.parse_args()
+
+    cfg = PRESETS[args.preset]
+    config = cfg["model"]
+    T = config["context_length"]
+    micro_batch = args.micro_batch or cfg["micro_batch"]
+    total_batch = args.total_batch or cfg["total_batch"]
+    steps = args.steps or cfg["steps"]
+    use_compile = cfg["compile"] if args.compile is None else args.compile
+    name = args.name or args.preset
+
+    assert total_batch % (micro_batch * T) == 0, "total_batch must be a multiple of micro_batch * T"
+    grad_accum_steps = total_batch // (micro_batch * T)
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    out_dir = os.path.join(HERE, "data", "models")
+    os.makedirs(out_dir, exist_ok=True)
+    log_path = os.path.join(out_dir, f"log_{name}.csv")
+    model_path = os.path.join(out_dir, f"{name}.pt")
+
+    train_loader = ShardLoader(args.data_dir, "train", micro_batch, T, device, seed=0)
+    val_loader = ShardLoader(args.data_dir, "val", micro_batch, T, device, seed=1234)   # fixed val exam
 
     token_bytes = np.array([len(tok.vocab[i]) for i in range(tok.vocab_size)])
     token_bytes[list(tok.special_tokens.values())] = 0
-    val_shard = np.load(os.path.join(data_dir, "fineweb_0000.npy"), mmap_mode="r")
+    val_shard = np.load(os.path.join(args.data_dir, "fineweb_0000.npy"), mmap_mode="r")
     bytes_per_token = float(token_bytes[val_shard].mean())
-    print(f"val bytes per token: {bytes_per_token:.4f}")
-
-    os.makedirs("data/models",exist_ok=True)
-    # train_ds = np.load("data/tinystories_train.npy", mmap_mode="r")
-    # val_ds = np.load("data/tinystories_validation.npy", mmap_mode="r")
 
     torch.manual_seed(0)
-    config = dict(
-        vocab_size=32768, d_model=256, 
-        n_head=4, n_kv_head = 2,
-        n_layer=4, context_length=256
-    )
-    model = GPT(**config)
-    print(sum(p.numel() for p in model.parameters()))
-    model.to(device="cuda")
-    torch.cuda.reset_peak_memory_stats()
     torch.set_float32_matmul_precision("high")
+    model = GPT(**config).to(device)
+
+    n_params = sum(pp.numel() for pp in model.parameters())
+    print(f"preset {args.preset} | {n_params:,} params | {micro_batch} x {T} x {grad_accum_steps} accum "
+          f"= {total_batch:,} tokens/step | {steps:,} steps = {steps * total_batch / 1e9:.2f}B tokens | "
+          f"compile {use_compile} | val bytes/token {bytes_per_token:.4f} | {log_path}")
+
+    if device == "cuda":
+        torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
-    
     train(
-        train_loader=train_loader, 
-        model=model, 
-        steps=steps, B=B,T=T,lr=lr,
-        eval_interval=eval_interval,
-        val_loader=val_loader, 
+        train_loader=train_loader,
+        model=model,
+        steps=steps, B=micro_batch, T=T, lr=cfg["lr"],
+        eval_interval=cfg["eval_interval"],
+        val_loader=val_loader,
         config=config,
-        log_path=logs_path,
+        log_path=log_path,
         save_model_path=model_path,
-        weight_decay=weight_decay,
-        warmup_steps=warmup_steps,
+        weight_decay=0.1,
+        warmup_steps=cfg["warmup_steps"],
         grad_accum_steps=grad_accum_steps,
         bytes_per_token=bytes_per_token,
-        betas=betas,
-        use_compile=False,    
-        resume=False                    
+        betas=(0.9, 0.95),
+        use_compile=use_compile,
+        resume=args.resume,
     )
-
-    print(f"done in {time.time() - t0:.0f}s, peak GPU memory {torch.cuda.max_memory_allocated()/1e9:.2f} GB")
+    peak = torch.cuda.max_memory_allocated() / 1e9 if device == "cuda" else 0.0
+    print(f"done in {time.time() - t0:.0f}s, peak GPU memory {peak:.2f} GB")
