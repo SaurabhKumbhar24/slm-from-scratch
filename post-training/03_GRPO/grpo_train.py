@@ -18,7 +18,8 @@ import torch
 import torch.nn.functional as F
 from tqdm import tqdm
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Windows pipes default to cp1252
+if hasattr(sys.stdout, "reconfigure"):     # absent in Jupyter
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # Windows pipes default to cp1252
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRETRAIN = os.path.join(HERE, "..", "..", "pretraining")
@@ -175,8 +176,8 @@ def train(policy, ref, config, steps, prompts_per_step, G, max_n, max_new, tempe
     open(samples_path, "w").close()
 
     base, ex = evaluate(policy, eval_problems_list, eval_G, max_new, temperature, top_k)
-    print(f"sft.pt before GRPO: eval success {base['success']:.1%}, stopped {base['stopped']:.1%}")
-    write_samples(samples_path, f"sft.pt before GRPO | success {base['success']:.1%}", ex)
+    print(f"start checkpoint, before GRPO: eval success {base['success']:.1%}, stopped {base['stopped']:.1%}")
+    write_samples(samples_path, f"start checkpoint, before GRPO | success {base['success']:.1%}", ex)
 
     pbar = tqdm(range(steps))
     for step in pbar:
@@ -231,7 +232,7 @@ def train(policy, ref, config, steps, prompts_per_step, G, max_n, max_new, tempe
         ev = None
         if is_eval:
             ev, ex = evaluate(policy, eval_problems_list, eval_G, max_new, temperature, top_k)
-            tqdm.write(f"step {step}: eval success {ev['success']:.1%} (sft.pt {base['success']:.1%}), "
+            tqdm.write(f"step {step}: eval success {ev['success']:.1%} (start {base['success']:.1%}), "
                        f"stopped {ev['stopped']:.1%}, kl {kl_val:.4f}")
             write_samples(samples_path, f"step {step} | success {ev['success']:.1%}", ex)
             save_checkpoint(save_path, policy, config, step, ev)
