@@ -16,7 +16,8 @@ The 99 eval pairs (cot_task.eval_pairs) are never written, in either order.
 
 --task direct builds the control in data/direct/: same pairs and same replayed chats, plain-GRPO prompt, answer
 "Answer: 146" with no trace (splits train, test, direct_test, chat_test).
---task letters / letters_direct do the same for letter counting (letter_task.py).
+--task letters / letters_direct do the same for letter counting (letter_task.py); letters_spellfirst has the same
+questions as letters, but its trace spells the word first and counts in a second line.
 --task spell: the spelling exercise (spell_task.py): every word 16 times per epoch + 0.25 chats per example. All those
 chats are different ones, so this does not overfit a small chat set the way 10 epochs over one dataset did.
 --replay spell adds every training item of the spell task once to train, so a letters SFT that starts from spell_sft.pt

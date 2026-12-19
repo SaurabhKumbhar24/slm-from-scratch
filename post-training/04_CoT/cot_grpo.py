@@ -170,7 +170,7 @@ if __name__ == "__main__":
     p.add_argument("--prompts", type=int, default=None)
     p.add_argument("--G", type=int, default=None)
     p.add_argument("--lr", type=float, default=None)
-    p.add_argument("--max_new", type=int, default=80)
+    p.add_argument("--max_new", type=int, default=None, help="default: tasks.py")
     p.add_argument("--temperature", type=float, default=0.7)
     p.add_argument("--top_k", type=int, default=50)
     p.add_argument("--inner_steps", type=int, default=1)
@@ -182,6 +182,7 @@ if __name__ == "__main__":
     p.add_argument("--eval_G", type=int, default=8)
     p.add_argument("--seed", type=int, default=1)
     args = p.parse_args()
+    args.max_new = args.max_new or TASKS[args.task].max_new
 
     cfg = PRESETS[args.preset]
     steps, prompts = args.steps or cfg["steps"], args.prompts or cfg["prompts"]

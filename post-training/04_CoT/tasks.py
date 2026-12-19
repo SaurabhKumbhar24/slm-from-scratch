@@ -26,6 +26,7 @@ class Task:
     report: Callable = None  # rows -> {"real": .., "chance": ..}: letter-level spelling accuracy (cot_eval.py)
     repeat: int = 1         # copies of every training item per epoch (prepare_cot.py)
     chat_ratio: float = 1.0  # replayed chats per training example (prepare_cot.py)
+    max_new: int = 80       # longest answer sampled (cot_eval.py, cot_grpo.py)
 
 
 def _add_splits():
@@ -47,6 +48,9 @@ TASKS = {
                    "Answer:", _add_splits, _carry, "2-digit"),
     "letters": Task(let.make_prompt, let.make_trace, let.count, add.cot_reward, let.classify, "</think>", "<think>",
                     let.splits, _counts, "words", report=spl.letter_report),
+    "letters_spellfirst": Task(let.make_prompt, let.make_spell_first, let.count, add.cot_reward,
+                               let.classify_spell_first, "</think>", "<think>", let.splits, _counts, "words",
+                               report=spl.letter_report, max_new=110),
     "letters_direct": Task(let.make_direct_prompt, let.make_direct, let.count, add.direct_reward, let.classify_direct,
                            "Answer:", "Answer:", let.splits, _counts, "words"),
     "spell": Task(spl.make_prompt, spl.make_target, spl.answer, spl.spell_reward, spl.classify, "letters:", "letters:",

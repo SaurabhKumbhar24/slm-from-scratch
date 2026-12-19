@@ -14,7 +14,8 @@
 
     python cot_eval.py --checkpoint path/to/model.pt [--name cot_sft]
     python cot_eval.py --task direct --checkpoint ...     # the no-trace control: kinds correct / wrong / no_format
-    python cot_eval.py --task letters --checkpoint ...    # 7.7 (kinds: letter_task.classify); also letters_direct, spell
+    python cot_eval.py --task letters --checkpoint ...    # 7.7 (kinds: letter_task.classify); also letters_direct, spell,
+                                                          # letters_spellfirst (spell, then count)
     --seen scores training items instead of held-out ones (letters: is a miss about spelling or about unseen words?)
     --spelled scores letter counting on words that were only in the spelling exercise (success n=3+ is empty there)
 Writes results/cot_eval_<name>.json and results/cot_eval_<name>_answers.csv.
@@ -153,7 +154,7 @@ if __name__ == "__main__":
     p.add_argument("--name", default=None, help="results file name (default: checkpoint file name)")
     p.add_argument("--data_dir", default=None, help="default: data/<task>")
     p.add_argument("--G", type=int, default=8)
-    p.add_argument("--max_new", type=int, default=80)
+    p.add_argument("--max_new", type=int, default=None, help="default: tasks.py")
     p.add_argument("--temperature", type=float, default=0.7)
     p.add_argument("--top_k", type=int, default=50)
     p.add_argument("--max_rows", type=int, default=256, help="rows sampled at once (GTX 1650: 64)")
@@ -163,9 +164,10 @@ if __name__ == "__main__":
                    help="letters tasks: words that the spelling exercise contains but letter counting does not")
     args = p.parse_args()
     assert not (args.seen and args.spelled)
-    assert not args.spelled or args.task in ("letters", "letters_direct")
+    assert not args.spelled or args.task.startswith("letters")
     subset = "seen" if args.seen else "spelled-only" if args.spelled else "held-out"
     task = TASKS[args.task]
+    args.max_new = args.max_new or task.max_new
     args.data_dir = args.data_dir or os.path.join(HERE, "data", args.task)
     own = f"{args.task}_test"
 

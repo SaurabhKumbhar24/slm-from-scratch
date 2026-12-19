@@ -24,6 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 N_EVAL, N_VAL, N_TRAIN = 300, 200, 9413                           # 9,413 = as many as the addition task
 CLASSES = ("0", "1", "2", "3+")
 LINE = re.compile(r"letters: ((?:[a-z] \d+, )*[a-z] \d+)\n")
+SPELL_LINE = re.compile(r"letters: ((?:[a-z], )*[a-z])\n")         # spell-first trace, line 1
+COUNT_LINE = re.compile(r"count: ((?:[a-z] \d+, )*[a-z] \d+)\n")   # spell-first trace, line 2
 
 
 def count(word, letter):
@@ -44,6 +46,18 @@ def make_trace(word, letter):
     return f"<think>\nletters: {steps}\n</think>\nAnswer: {count(word, letter)}"
 
 
+def make_spell_first(word, letter):
+    """Trace 2: spell in exactly the format of the spelling exercise, then count over the written letters.
+        <think>
+        letters: t, r, o, u, t
+        count: t 1, r 1, o 1, u 1, t 2
+        </think>
+        Answer: 2
+    make_trace writes a number after every letter, which the spelling exercise never does."""
+    steps = ", ".join(f"{c} {word[:i + 1].count(letter)}" for i, c in enumerate(word))
+    return f"<think>\nletters: {', '.join(word)}\ncount: {steps}\n</think>\nAnswer: {count(word, letter)}"
+
+
 def make_direct_prompt(word, letter):
     return f"How many times does the letter {letter} appear in {word}?{SUFFIX}"
 
@@ -62,6 +76,26 @@ def classify(text, word, letter):
     steps = [s.split(" ") for s in m.group(1).split(", ")]
     if "".join(c for c, _ in steps) != word:
         err = "spell"
+    elif [int(n) for _, n in steps] != [word[:i + 1].count(letter) for i in range(len(word))]:
+        err = "count"
+    else:
+        err = None
+    if ok:
+        return "correct" if err is None else "lucky"
+    return err or "answer"
+
+
+def classify_spell_first(text, word, letter):
+    """As classify, plus copy: line 1 spells the word but line 2 walks over other letters."""
+    ok = cot_reward(text, count(word, letter)) == 1.0
+    m1, m2 = SPELL_LINE.search(text), COUNT_LINE.search(text)
+    if "</think>" not in text or not m1 or not m2:
+        return "lucky" if ok else "no_format"
+    steps = [s.split(" ") for s in m2.group(1).split(", ")]
+    if m1.group(1).replace(", ", "") != word:
+        err = "spell"
+    elif "".join(c for c, _ in steps) != word:
+        err = "copy"
     elif [int(n) for _, n in steps] != [word[:i + 1].count(letter) for i in range(len(word))]:
         err = "count"
     else:
@@ -163,5 +197,13 @@ if __name__ == "__main__":
              "no_format": "Answer: 3", "lucky": t.replace("w 1, ", "")}
     for want, text in cases.items():
         assert classify(text, "strawberry", "r") == want, (want, classify(text, "strawberry", "r"))
+    assert all(classify_spell_first(make_spell_first(w, c), w, c) == "correct" for s in sets.values() for w, c in s)
+    t = make_spell_first("strawberry", "r")
+    print(t)
+    two = t.replace("Answer: 3", "Answer: 2")
+    cases = {"correct": t, "answer": two, "spell": two.replace("w, ", ""), "copy": two.replace("w 1, ", ""),
+             "count": two.replace("y 3", "y 2"), "no_format": "Answer: 3", "lucky": t.replace("w, ", "")}
+    for want, text in cases.items():
+        assert classify_spell_first(text, "strawberry", "r") == want, want
     print(f"letter_task checks pass | eval accuracy of a guess from the letter alone: "
           f"{letter_only_baseline(train, ev):.1%}")
