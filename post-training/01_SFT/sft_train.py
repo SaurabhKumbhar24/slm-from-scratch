@@ -193,7 +193,11 @@ if __name__ == "__main__":
     p.add_argument("--name", default=None, help="file name for log/checkpoint (default: sft_<preset>)")
     p.add_argument("--base", default=os.path.join(PRETRAIN, "data", "models_cloud", "main.pt"))
     p.add_argument("--data_dir", default=os.path.join(HERE, "data", "sft"))
+    p.add_argument("--T", type=int, default=None, help="row length; examples longer than T are cut (CoT: 128)")
     p.add_argument("--steps", type=int, default=None)
+    p.add_argument("--warmup_steps", type=int, default=None)
+    p.add_argument("--eval_interval", type=int, default=None, help="eval + samples + checkpoint every N steps")
+    p.add_argument("--eval_iters", type=int, default=None, help="val batches per eval")
     p.add_argument("--micro_batch", type=int, default=None)
     p.add_argument("--accum", type=int, default=None)
     p.add_argument("--lr", type=float, default=None)
@@ -202,7 +206,7 @@ if __name__ == "__main__":
     args = p.parse_args()
 
     cfg = PRESETS[args.preset]
-    T = cfg["T"]
+    T = args.T or cfg["T"]
     micro_batch = args.micro_batch or cfg["micro_batch"]
     accum = args.accum or cfg["accum"]
     lr = args.lr or cfg["lr"]
@@ -224,6 +228,7 @@ if __name__ == "__main__":
     torch.set_float32_matmul_precision("high")
     base = torch.load(args.base, map_location="cpu", weights_only=False)
     config = base["config"]
+    assert T <= config["context_length"], f"T={T} > model context {config['context_length']}"
     model = GPT(**config)
     model.load_state_dict(base["model"])
     model.to(device)
@@ -238,8 +243,9 @@ if __name__ == "__main__":
     if device == "cuda":
         torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
-    train(model, config, train_loader, val_loader, steps=steps, lr=lr, warmup_steps=cfg["warmup_steps"],
-          grad_accum_steps=accum, eval_interval=cfg["eval_interval"], eval_iters=cfg["eval_iters"],
+    train(model, config, train_loader, val_loader, steps=steps, lr=lr,
+          warmup_steps=args.warmup_steps or cfg["warmup_steps"], grad_accum_steps=accum,
+          eval_interval=args.eval_interval or cfg["eval_interval"], eval_iters=args.eval_iters or cfg["eval_iters"],
           log_path=log_path, save_path=save_path, use_compile=use_compile, resume=args.resume)
     peak = torch.cuda.max_memory_allocated() / 1e9 if device == "cuda" else 0.0
     print(f"done in {time.time() - t0:.0f}s, peak GPU memory {peak:.2f} GB")
