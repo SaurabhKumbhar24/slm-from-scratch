@@ -14,8 +14,9 @@
 
     python cot_eval.py --checkpoint path/to/model.pt [--name cot_sft]
     python cot_eval.py --task direct --checkpoint ...     # the no-trace control: kinds correct / wrong / no_format
-    python cot_eval.py --task letters --checkpoint ...    # 7.7 (kinds: letter_task.classify); also letters_direct
+    python cot_eval.py --task letters --checkpoint ...    # 7.7 (kinds: letter_task.classify); also letters_direct, spell
     --seen scores training items instead of held-out ones (letters: is a miss about spelling or about unseen words?)
+    --spelled scores letter counting on words that were only in the spelling exercise (success n=3+ is empty there)
 Writes results/cot_eval_<name>.json and results/cot_eval_<name>_answers.csv.
 """
 import argparse
@@ -32,6 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, "..", "03_GRPO"))
 import grpo_train as gt                                        # noqa: E402  (also puts 01_SFT + pretraining on the path)
 from sft_loader import SFTLoader                               # noqa: E402  (01_SFT)
+from spell_task import spelled_only                            # noqa: E402
 from tasks import TASKS                                        # noqa: E402
 
 STOP = torch.tensor(gt.STOP_IDS)
@@ -139,6 +141,8 @@ def evaluate_cot(model, pairs, G=8, max_new=80, temperature=0.7, top_k=50, seed=
     for name, sel in t.groups.items():
         sub = [r for r in rows if sel(r["a"], r["b"])]
         summary[f"success_{name}"] = sum(r["reward"] for r in sub) / max(1, len(sub))
+    if t.report:
+        summary["letters"] = t.report(rows)
     return summary, rows
 
 
@@ -155,12 +159,17 @@ if __name__ == "__main__":
     p.add_argument("--max_rows", type=int, default=256, help="rows sampled at once (GTX 1650: 64)")
     p.add_argument("--n_pairs", type=int, default=None, help="only the first N held-out pairs (smoke test)")
     p.add_argument("--seen", action="store_true", help="score training items instead of the held-out ones")
+    p.add_argument("--spelled", action="store_true",
+                   help="letters tasks: words that the spelling exercise contains but letter counting does not")
     args = p.parse_args()
+    assert not (args.seen and args.spelled)
+    assert not args.spelled or args.task in ("letters", "letters_direct")
+    subset = "seen" if args.seen else "spelled-only" if args.spelled else "held-out"
     task = TASKS[args.task]
     args.data_dir = args.data_dir or os.path.join(HERE, "data", args.task)
     own = f"{args.task}_test"
 
-    name = args.name or os.path.splitext(os.path.basename(args.checkpoint))[0] + ("_seen" if args.seen else "")
+    name = args.name or os.path.splitext(os.path.basename(args.checkpoint))[0] + ("_seen" if args.seen else "_spelled" if args.spelled else "")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     torch.set_float32_matmul_precision("high")
     model, _ = gt.load_model(args.checkpoint, device)
@@ -168,7 +177,7 @@ if __name__ == "__main__":
     t0 = time.time()
 
     train_items, _, held_out = task.splits()
-    pairs = (train_items[:len(held_out)] if args.seen else held_out)[:args.n_pairs]
+    pairs = (train_items[:len(held_out)] if args.seen else spelled_only() if args.spelled else held_out)[:args.n_pairs]
     summary, rows = evaluate_cot(model, pairs, args.G, args.max_new, args.temperature, args.top_k,
                                  max_rows=args.max_rows, task=args.task)
     summary[f"{own}_loss"] = split_loss(model, args.data_dir, own)
@@ -187,9 +196,12 @@ if __name__ == "__main__":
         w.writerows(rows)
 
     groups = ", ".join(f"{g.replace('_', ' ')} {summary[f'success_{g}']:.1%}" for g in task.groups)
-    print(f"{name}: {'seen' if args.seen else 'held-out'} {task.what} success {summary['success']:.1%} ({groups}), stopped {summary['stopped']:.1%}, "
+    print(f"{name}: {subset} {task.what} success {summary['success']:.1%} ({groups}), stopped {summary['stopped']:.1%}, "
           f"{len(pairs)} pairs x {args.G}")
     print("  answer kinds: " + ", ".join(f"{k} {v:.1%}" for k, v in summary["kinds"].items()))
+    if "letters" in summary:
+        real, chance = summary["letters"]["real"], summary["letters"]["chance"]
+        print("  spelling vs chance: " + ", ".join(f"{k} {real[k]:.1%} / {chance[k]:.1%}" for k in real))
     print(f"  loss {own} {summary[f'{own}_loss']:.4f} | chat_test {summary['chat_test_loss']:.4f} | "
           f"format leak on chat {summary['format_leak']:.0%} (e.g. {leak_examples[0]!r})")
     for r in rows[:2 * args.G:args.G]:

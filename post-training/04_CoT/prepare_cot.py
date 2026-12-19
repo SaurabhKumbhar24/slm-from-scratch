@@ -17,6 +17,8 @@ The 99 eval pairs (cot_task.eval_pairs) are never written, in either order.
 --task direct builds the control in data/direct/: same pairs and same replayed chats, plain-GRPO prompt, answer
 "Answer: 146" with no trace (splits train, test, direct_test, chat_test).
 --task letters / letters_direct do the same for letter counting (letter_task.py).
+--task spell: the spelling exercise (spell_task.py): every word 16 times per epoch + 0.25 chats per example. All those
+chats are different ones, so this does not overfit a small chat set the way 10 epochs over one dataset did.
 
     python prepare_cot.py
     python ../01_SFT/sft_train.py --base ../02_DPO/data/models/dpo.pt --data_dir ../04_CoT/data/cot --T 256 ...
@@ -90,18 +92,22 @@ def check_examples(examples, pairs, task):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--task", choices=list(TASKS), default="cot")
-    p.add_argument("--chat_ratio", type=float, default=1.0, help="chats per CoT example (0 = CoT only)")
+    p.add_argument("--chat_ratio", type=float, default=None, help="chats per task example (0 = none; default: tasks.py)")
+    p.add_argument("--repeat", type=int, default=None, help="copies of each training item (default: tasks.py)")
     p.add_argument("--max_len", type=int, default=257, help="longest chat kept (T + 1 for T=256)")
     p.add_argument("--out_dir", default=None, help="default: data/<task>")
     args = p.parse_args()
     args.out_dir = args.out_dir or os.path.join(HERE, "data", args.task)
+    chat_ratio = TASKS[args.task].chat_ratio if args.chat_ratio is None else args.chat_ratio
+    repeat = args.repeat or TASKS[args.task].repeat
 
     train_pairs, val_pairs, held_out = TASKS[args.task].splits()
     cot_train, cot_val = task_examples(train_pairs, args.task), task_examples(val_pairs, args.task)
     check_examples(cot_train, train_pairs, args.task)
     check_examples(cot_val, val_pairs, args.task)
-    chat_train = chat_examples("train", round(args.chat_ratio * len(cot_train)), args.max_len, seed=0)
-    chat_val = chat_examples("test", round(args.chat_ratio * len(cot_val)), args.max_len, seed=1)
+    cot_train = cot_train * repeat
+    chat_train = chat_examples("train", round(chat_ratio * len(cot_train)), args.max_len, seed=0)
+    chat_val = chat_examples("test", len(cot_val) if chat_ratio else 0, args.max_len, seed=1)   # same 200 in all tasks
 
     save(cot_train + chat_train, "train", args.out_dir)
     save(cot_val + chat_val, "test", args.out_dir)
