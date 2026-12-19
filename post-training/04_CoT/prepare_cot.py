@@ -19,6 +19,8 @@ The 99 eval pairs (cot_task.eval_pairs) are never written, in either order.
 --task letters / letters_direct do the same for letter counting (letter_task.py).
 --task spell: the spelling exercise (spell_task.py): every word 16 times per epoch + 0.25 chats per example. All those
 chats are different ones, so this does not overfit a small chat set the way 10 epochs over one dataset did.
+--replay spell adds every training item of the spell task once to train, so a letters SFT that starts from spell_sft.pt
+does not forget the spellings (without it: 99.9% -> 16%). Only train changes; output goes to data/<task>_replay_spell.
 
     python prepare_cot.py
     python ../01_SFT/sft_train.py --base ../02_DPO/data/models/dpo.pt --data_dir ../04_CoT/data/cot --T 256 ...
@@ -94,10 +96,11 @@ if __name__ == "__main__":
     p.add_argument("--task", choices=list(TASKS), default="cot")
     p.add_argument("--chat_ratio", type=float, default=None, help="chats per task example (0 = none; default: tasks.py)")
     p.add_argument("--repeat", type=int, default=None, help="copies of each training item (default: tasks.py)")
+    p.add_argument("--replay", choices=list(TASKS), default=None, help="also add this task's training items, once each")
     p.add_argument("--max_len", type=int, default=257, help="longest chat kept (T + 1 for T=256)")
     p.add_argument("--out_dir", default=None, help="default: data/<task>")
     args = p.parse_args()
-    args.out_dir = args.out_dir or os.path.join(HERE, "data", args.task)
+    args.out_dir = args.out_dir or os.path.join(HERE, "data", args.task + (f"_replay_{args.replay}" if args.replay else ""))
     chat_ratio = TASKS[args.task].chat_ratio if args.chat_ratio is None else args.chat_ratio
     repeat = args.repeat or TASKS[args.task].repeat
 
@@ -109,7 +112,16 @@ if __name__ == "__main__":
     chat_train = chat_examples("train", round(chat_ratio * len(cot_train)), args.max_len, seed=0)
     chat_val = chat_examples("test", len(cot_val) if chat_ratio else 0, args.max_len, seed=1)   # same 200 in all tasks
 
-    save(cot_train + chat_train, "train", args.out_dir)
+    replay = []
+    if args.replay:
+        assert args.replay != args.task
+        items = TASKS[args.replay].splits()[0]
+        words = {str(a).lower() for a, _ in items}
+        assert not words & {str(a) for a, _ in val_pairs + held_out}, "replay contains a val or eval word"
+        replay = task_examples(items, args.replay)
+        check_examples(replay, items, args.replay)
+
+    save(cot_train + replay + chat_train, "train", args.out_dir)
     save(cot_val + chat_val, "test", args.out_dir)
     save(cot_val, f"{args.task}_test", args.out_dir)
     if chat_val:
@@ -124,5 +136,5 @@ if __name__ == "__main__":
         out += tok.decode([x])
     print(f"\n{args.task} example, trained part in [[ ]]:\n" + out + ("]]" if cur else ""))
     print(f"chat example (first 200 chars): {tok.decode(chat_train[0][0].tolist())[:200]!r}" if chat_train else "")
-    print(f"\nchecks pass | {len(cot_train):,} {args.task} + {len(chat_train):,} chats | eval items held out: "
+    print(f"\nchecks pass | {len(cot_train):,} {args.task} + {len(replay):,} replayed {args.replay or 'items'} + {len(chat_train):,} chats | eval items held out: "
           f"{len(held_out)} | wrote {args.out_dir}")
