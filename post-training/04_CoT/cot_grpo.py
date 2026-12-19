@@ -27,8 +27,8 @@ from tqdm import tqdm
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, "..", "03_GRPO"))
 import grpo_train as gt                                         # noqa: E402
-from cot_eval import TASKS, evaluate_cot, sample_many            # noqa: E402
-from cot_task import split_pairs                                # noqa: E402
+from cot_eval import evaluate_cot, sample_many                  # noqa: E402
+from tasks import TASKS                                         # noqa: E402
 
 
 def cot_hooks(max_new, temperature, top_k, max_rows, task="cot"):
@@ -36,6 +36,7 @@ def cot_hooks(max_new, temperature, top_k, max_rows, task="cot"):
     calling run the identical GRPO loop.
       make_prompt(a, b) -> question       sample(policy, prompts, G, gen) -> [(texts, new, gen_mask)] per prompt
       reward(text, answer) -> 0/1         classify(text, a, b) -> kind ("correct" = fully right)
+      answer(a, b) -> correct integer (default a + b)
       marker: format string counted in `format`   evaluate(policy, pairs, G, seed) -> (summary, rows)"""
     def sample(policy, prompts, G, gen):
         return [(texts, new, gt.answer_mask(new))
@@ -45,9 +46,9 @@ def cot_hooks(max_new, temperature, top_k, max_rows, task="cot"):
         return evaluate_cot(policy, pairs, G, max_new, temperature, top_k, seed=seed, max_rows=max_rows,
                             task=task)
 
-    prompt_fn, reward_fn, classify_fn, _ = TASKS[task]
-    return dict(make_prompt=prompt_fn, sample=sample, reward=reward_fn, classify=classify_fn,
-                marker="</think>" if task == "cot" else "Answer:", evaluate=evaluate)
+    t = TASKS[task]
+    return dict(make_prompt=t.prompt, sample=sample, reward=t.reward, classify=t.classify, answer=t.answer,
+                marker=t.fmt, evaluate=evaluate)
 
 
 def train(policy, ref, config, train_pairs, val_pairs, steps, prompts_per_step, G, task, lr, warmup_steps,
@@ -58,6 +59,7 @@ def train(policy, ref, config, train_pairs, val_pairs, steps, prompts_per_step, 
     optimizer = torch.optim.AdamW(**gt.configure_optimizer(model=policy, lr=lr, weight_decay=0.0,
                                                            betas=(0.9, 0.95), fused=device.type == "cuda"))
     min_lr = 0.1 * lr
+    answer = task.get("answer", lambda a, b: a + b)
     rng = random.Random(seed)
     gen = torch.Generator(device=device).manual_seed(seed)
     stop = torch.tensor(gt.STOP_IDS, device=device)
@@ -69,7 +71,7 @@ def train(policy, ref, config, train_pairs, val_pairs, steps, prompts_per_step, 
         with open(samples_path, "a", encoding="utf-8") as f:
             f.write(f"===== {header} | val success {ev['success']:.1%} | kinds {ev['kinds']} =====\n")
             for r in rows[:4 * eval_G:eval_G]:
-                f.write(f"Q: {r['a']} + {r['b']} (= {r['answer']}) [{r['kind']}]\n{r['text']}\n---\n")
+                f.write(f"Q: {task['make_prompt'](r['a'], r['b'])} (= {r['answer']}) [{r['kind']}]\n{r['text']}\n---\n")
             f.write("\n")
         return ev
 
@@ -96,7 +98,7 @@ def train(policy, ref, config, train_pairs, val_pairs, steps, prompts_per_step, 
             if reward_mode == "process":
                 rs = [1.0 if k == "correct" else 0.0 for k in ks]
             else:
-                rs = [task["reward"](t, a + b) for t in texts]
+                rs = [task["reward"](t, answer(a, b)) for t in texts]
             all_r += rs
             kinds += ks
             fmt += [task["marker"] in t for t in texts]
@@ -162,7 +164,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--preset", choices=list(PRESETS), default="local")
     p.add_argument("--name", default=None, help="file name for log/checkpoint (default: cot_grpo_<preset>)")
-    p.add_argument("--task", choices=list(TASKS), default="cot", help="direct = no-trace control")
+    p.add_argument("--task", choices=list(TASKS), default="cot", help="see tasks.py")
     p.add_argument("--sft", required=True, help="CoT SFT checkpoint to start from")
     p.add_argument("--steps", type=int, default=None)
     p.add_argument("--prompts", type=int, default=None)
@@ -194,7 +196,7 @@ if __name__ == "__main__":
     torch.manual_seed(0)
     torch.set_float32_matmul_precision("high")
     policy, ref, config = gt.load_policy_and_reference(args.sft, device)
-    train_pairs, val_pairs = split_pairs()
+    train_pairs, val_pairs, _ = TASKS[args.task].splits()
     print(f"GRPO task={args.task} {args.preset} | {prompts} prompts x G={G} = {prompts * G} samples/step | {steps} steps | "
           f"{len(train_pairs)} train pairs | reward {args.reward} | lr {lr:.0e} | kl {args.kl_coef} | max_new {args.max_new} | "
           f"eval {eval_n} val pairs x {args.eval_G} | {log_path}")

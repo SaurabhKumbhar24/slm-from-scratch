@@ -16,6 +16,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, "..", "03_GRPO"))
 from reward import SUFFIX, eval_problems, reward as direct_reward  # noqa: E402,F401  (last integer == answer)
 
+ONES = re.compile(r"ones: (\d+) \+ (\d+) = (\d+), write (\d+), carry (\d+)")
+TENS = re.compile(r"tens: (\d+) \+ (\d+) \+ (\d+) = (\d+), write (\d+), carry (\d+)")
+
 
 def make_prompt(a, b):
     return f"What is {a} + {b}? Show your steps."
@@ -58,6 +61,35 @@ def make_direct_prompt(a, b):
 def make_direct(a, b):
     """The last line of make_trace, alone."""
     return f"Answer: {a + b}"
+
+
+def classify(text, a, b):
+    """First error in the trace (listed in cot_eval.py), 'correct' or 'lucky'."""
+    ok = cot_reward(text, a + b) == 1.0
+    o, t = ONES.search(text), TENS.search(text)
+    if "</think>" not in text or not o or not t:
+        return "lucky" if ok else "no_format"
+    x0, y0, s0, w0, c0 = map(int, o.groups())
+    x1, y1, cin, s1, w1, c1 = map(int, t.groups())
+    if (x0, y0, x1, y1) != (a % 10, b % 10, a // 10, b // 10):
+        err = "copy"
+    elif cin != c0:
+        err = "carry_in"
+    elif s0 != x0 + y0 or (w0, c0) != (s0 % 10, s0 // 10) or s1 != x1 + y1 + cin or (w1, c1) != (s1 % 10, s1 // 10):
+        err = "digit_sum"
+    elif ("hundreds:" in text) != (c1 == 1):
+        err = "hundreds"
+    else:
+        err = None                                              # trace right, so it says a + b
+    if ok:
+        return "correct" if err is None else "lucky"
+    return err or "answer"                                      # right trace, wrong Answer line
+
+
+def classify_direct(text, a, b):
+    if not re.search(r"Answer: -?\d+", text):
+        return "no_format"
+    return "correct" if direct_reward(text, a + b) == 1.0 else "wrong"
 
 
 def eval_pairs():

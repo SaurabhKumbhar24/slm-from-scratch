@@ -14,13 +14,14 @@
 
     python cot_eval.py --checkpoint path/to/model.pt [--name cot_sft]
     python cot_eval.py --task direct --checkpoint ...     # the no-trace control: kinds correct / wrong / no_format
+    python cot_eval.py --task letters --checkpoint ...    # 7.7 (kinds: letter_task.classify); also letters_direct
+    --seen scores training items instead of held-out ones (letters: is a miss about spelling or about unseen words?)
 Writes results/cot_eval_<name>.json and results/cot_eval_<name>_answers.csv.
 """
 import argparse
 import csv
 import json
 import os
-import re
 import sys
 import time
 
@@ -31,11 +32,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, "..", "03_GRPO"))
 import grpo_train as gt                                        # noqa: E402  (also puts 01_SFT + pretraining on the path)
 from sft_loader import SFTLoader                               # noqa: E402  (01_SFT)
-from cot_task import cot_reward, direct_reward, eval_pairs, make_direct_prompt, make_prompt   # noqa: E402
+from tasks import TASKS                                        # noqa: E402
 
 STOP = torch.tensor(gt.STOP_IDS)
-ONES = re.compile(r"ones: (\d+) \+ (\d+) = (\d+), write (\d+), carry (\d+)")
-TENS = re.compile(r"tens: (\d+) \+ (\d+) \+ (\d+) = (\d+), write (\d+), carry (\d+)")
 
 
 @torch.no_grad()
@@ -80,40 +79,6 @@ def sample_many(model, prompts, G, max_new, temperature, top_k, generator, max_r
     return out
 
 
-def classify(text, a, b):
-    """First error in the trace (see module docstring), 'correct' or 'lucky'."""
-    ok = cot_reward(text, a + b) == 1.0
-    o, t = ONES.search(text), TENS.search(text)
-    if "</think>" not in text or not o or not t:
-        return "lucky" if ok else "no_format"
-    x0, y0, s0, w0, c0 = map(int, o.groups())
-    x1, y1, cin, s1, w1, c1 = map(int, t.groups())
-    if (x0, y0, x1, y1) != (a % 10, b % 10, a // 10, b // 10):
-        err = "copy"
-    elif cin != c0:
-        err = "carry_in"
-    elif s0 != x0 + y0 or (w0, c0) != (s0 % 10, s0 // 10) or s1 != x1 + y1 + cin or (w1, c1) != (s1 % 10, s1 // 10):
-        err = "digit_sum"
-    elif ("hundreds:" in text) != (c1 == 1):
-        err = "hundreds"
-    else:
-        err = None                                              # trace right, so it says a + b
-    if ok:
-        return "correct" if err is None else "lucky"
-    return err or "answer"                                      # right trace, wrong Answer line
-
-
-def classify_direct(text, a, b):
-    if not re.search(r"Answer: -?\d+", text):
-        return "no_format"
-    return "correct" if direct_reward(text, a + b) == 1.0 else "wrong"
-
-
-# task -> (prompt, reward, classify, text that would mean the format leaked into chat)
-TASKS = {"cot": (make_prompt, cot_reward, classify, "<think>"),
-         "direct": (make_direct_prompt, direct_reward, classify_direct, "Answer:")}
-
-
 @torch.no_grad()
 def split_loss(model, data_dir, split, batch_size=8, T=256):
     """Mean loss over the assistant tokens of every example in data_dir/{split}_* (one pass, fixed order)."""
@@ -154,23 +119,24 @@ def think_leak(model, data_dir, n=50, marker="<think>"):
 def evaluate_cot(model, pairs, G=8, max_new=80, temperature=0.7, top_k=50, seed=0, max_rows=256,
                  task="cot"):
     """Success + error types on (a, b) pairs. Returns (summary dict, rows for the CSV)."""
-    prompt_fn, reward_fn, classify_fn, _ = TASKS[task]
+    t = TASKS[task]
     device = next(model.parameters()).device
     g = torch.Generator(device=device).manual_seed(seed)
-    prompts = [gt.build_prompt(prompt_fn(a, b)) for a, b in pairs]
+    prompts = [gt.build_prompt(t.prompt(a, b)) for a, b in pairs]
     results = sample_many(model, prompts, G, max_new, temperature, top_k, g, max_rows)
     rows, counts = [], {}
     for (a, b), (texts, new) in zip(pairs, results):
+        ans = t.answer(a, b)
         stopped = torch.isin(new, STOP.to(new.device)).any(1).tolist()
         for j, text in enumerate(texts):
-            kind = classify_fn(text, a, b)
+            kind = t.classify(text, a, b)
             counts[kind] = counts.get(kind, 0) + 1
-            rows.append({"a": a, "b": b, "answer": a + b, "sample": j, "reward": reward_fn(text, a + b),
+            rows.append({"a": a, "b": b, "answer": ans, "sample": j, "reward": t.reward(text, ans),
                          "kind": kind, "stopped": int(stopped[j]), "text": text})
     n = len(rows)
     summary = {"success": sum(r["reward"] for r in rows) / n, "stopped": sum(r["stopped"] for r in rows) / n,
                "n_answers": n, "kinds": {k: counts[k] / n for k in sorted(counts)}}
-    for name, sel in [("carry", lambda a, b: a % 10 + b % 10 >= 10), ("no_carry", lambda a, b: a % 10 + b % 10 < 10)]:
+    for name, sel in t.groups.items():
         sub = [r for r in rows if sel(r["a"], r["b"])]
         summary[f"success_{name}"] = sum(r["reward"] for r in sub) / max(1, len(sub))
     return summary, rows
@@ -188,23 +154,26 @@ if __name__ == "__main__":
     p.add_argument("--top_k", type=int, default=50)
     p.add_argument("--max_rows", type=int, default=256, help="rows sampled at once (GTX 1650: 64)")
     p.add_argument("--n_pairs", type=int, default=None, help="only the first N held-out pairs (smoke test)")
+    p.add_argument("--seen", action="store_true", help="score training items instead of the held-out ones")
     args = p.parse_args()
+    task = TASKS[args.task]
     args.data_dir = args.data_dir or os.path.join(HERE, "data", args.task)
     own = f"{args.task}_test"
 
-    name = args.name or os.path.splitext(os.path.basename(args.checkpoint))[0]
+    name = args.name or os.path.splitext(os.path.basename(args.checkpoint))[0] + ("_seen" if args.seen else "")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     torch.set_float32_matmul_precision("high")
     model, _ = gt.load_model(args.checkpoint, device)
     model.eval()
     t0 = time.time()
 
-    pairs = eval_pairs()[:args.n_pairs]
+    train_items, _, held_out = task.splits()
+    pairs = (train_items[:len(held_out)] if args.seen else held_out)[:args.n_pairs]
     summary, rows = evaluate_cot(model, pairs, args.G, args.max_new, args.temperature, args.top_k,
                                  max_rows=args.max_rows, task=args.task)
     summary[f"{own}_loss"] = split_loss(model, args.data_dir, own)
     summary["chat_test_loss"] = split_loss(model, args.data_dir, "chat_test")
-    summary["format_leak"], leak_examples = think_leak(model, args.data_dir, marker=TASKS[args.task][3])
+    summary["format_leak"], leak_examples = think_leak(model, args.data_dir, marker=task.leak)
     summary.update(checkpoint=os.path.basename(args.checkpoint), n_pairs=len(pairs), G=args.G,
                    temperature=args.temperature, sec=round(time.time() - t0))
 
@@ -217,12 +186,12 @@ if __name__ == "__main__":
         w.writeheader()
         w.writerows(rows)
 
-    print(f"{name}: held-out 2-digit success {summary['success']:.1%} (carry {summary['success_carry']:.1%}, "
-          f"no carry {summary['success_no_carry']:.1%}), stopped {summary['stopped']:.1%}, "
+    groups = ", ".join(f"{g.replace('_', ' ')} {summary[f'success_{g}']:.1%}" for g in task.groups)
+    print(f"{name}: {'seen' if args.seen else 'held-out'} {task.what} success {summary['success']:.1%} ({groups}), stopped {summary['stopped']:.1%}, "
           f"{len(pairs)} pairs x {args.G}")
     print("  answer kinds: " + ", ".join(f"{k} {v:.1%}" for k, v in summary["kinds"].items()))
     print(f"  loss {own} {summary[f'{own}_loss']:.4f} | chat_test {summary['chat_test_loss']:.4f} | "
           f"format leak on chat {summary['format_leak']:.0%} (e.g. {leak_examples[0]!r})")
     for r in rows[:2 * args.G:args.G]:
-        print(f"  --- {r['a']} + {r['b']} = {r['answer']} [{r['kind']}]\n{r['text']}")
+        print(f"  --- {task.prompt(r['a'], r['b'])} (= {r['answer']}) [{r['kind']}]\n{r['text']}")
     print(f"  {summary['sec']} s | results/cot_eval_{name}.json")
