@@ -2,7 +2,10 @@
 
 From notebooks/01_cot.ipynb (7.2). The eval pairs are the 2-digit set of 6.17 (03_GRPO
 eval_problems(100, 99, 0) = results/grpo_generalization.csv), so plain GRPO and CoT are scored on
-the same 99 unique sums. They are never written into any training or validation file.
+the same 99 unique sums. Neither a + b nor the swapped b + a of an eval pair is ever written into a training or
+validation file (before 2026-12-19 only a + b was excluded, and 93 of 99 swapped sums were in training).
+
+Also the direct-answer control: same pairs, same final line, no trace. CoT vs direct isolates the steps.
 """
 import os
 import random
@@ -11,7 +14,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, "..", "03_GRPO"))
-from reward import eval_problems  # noqa: E402
+from reward import SUFFIX, eval_problems, reward as direct_reward  # noqa: E402,F401  (last integer == answer)
 
 
 def make_prompt(a, b):
@@ -47,6 +50,16 @@ def cot_reward(text, answer):
     return 1.0 if int(numbers[-1]) == answer else 0.0
 
 
+def make_direct_prompt(a, b):
+    """The plain-GRPO prompt (03_GRPO/reward.py)."""
+    return f"What is {a} + {b}?{SUFFIX}"
+
+
+def make_direct(a, b):
+    """The last line of make_trace, alone."""
+    return f"Answer: {a + b}"
+
+
 def eval_pairs():
     """The 99 unique (a, b) pairs of the 6.17 2-digit test, in a fixed order."""
     pairs = []
@@ -57,13 +70,20 @@ def eval_pairs():
     return pairs
 
 
+def with_swaps(pairs):
+    """The pairs plus their swapped versions, as a set."""
+    return {q for a, b in pairs for q in ((a, b), (b, a))}
+
+
 def split_pairs(n_val=200, seed=0):
-    """All 10,000 pairs of 0..99 minus the eval pairs, shuffled, then n_val split off for validation loss.
-    Returns (train, val)."""
-    held = set(eval_pairs())
+    """All 10,000 pairs of 0..99 minus the eval pairs in BOTH orders, shuffled; n_val go to validation and their
+    swapped versions are dropped from training too. Returns (train, val)."""
+    held = with_swaps(eval_pairs())
     pairs = [(a, b) for a in range(100) for b in range(100) if (a, b) not in held]
     random.Random(seed).shuffle(pairs)
-    return pairs[n_val:], pairs[:n_val]
+    val = pairs[:n_val]
+    val_both = with_swaps(val)
+    return [p for p in pairs[n_val:] if p not in val_both], val
 
 
 if __name__ == "__main__":
@@ -72,5 +92,8 @@ if __name__ == "__main__":
     assert cot_reward(make_trace(49, 97).replace("</think>\n", ""), 146) == 0.0
     train, val = split_pairs()
     ev = set(eval_pairs())
-    assert len(ev) == 99 and not (set(train) | set(val)) & ev and not set(train) & set(val)
+    assert len(ev) == 99 and not (set(train) | set(val)) & with_swaps(ev) and not set(train) & with_swaps(val)
+    assert len(set(train)) == len(train) and len(set(val)) == len(val) == 200
+    assert {n for p in train for n in p} == set(range(100))      # every number still appears in training
+    assert all(direct_reward(make_direct(a, b), a + b) == 1.0 for a, b in train)
     print(f"cot_task checks pass | train {len(train)} | val {len(val)} | eval {len(ev)}")

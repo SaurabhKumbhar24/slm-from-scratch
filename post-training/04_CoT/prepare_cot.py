@@ -12,7 +12,10 @@ Output in data/cot/ (each split = {split}_{tokens,mask,offsets}.npy):
   test       CoT val pairs + as many chats from the SFT test split  (sft_train.py's val loss, mixed)
   cot_test   CoT val pairs only     (7.4: did it learn the format?)
   chat_test  chats only             (7.4: alignment tax on chat)
-The 99 eval pairs (cot_task.eval_pairs) are never written.
+The 99 eval pairs (cot_task.eval_pairs) are never written, in either order.
+
+--task direct builds the control in data/direct/: same pairs and same replayed chats, plain-GRPO prompt, answer
+"Answer: 146" with no trace (splits train, test, direct_test, chat_test).
 
     python prepare_cot.py
     python ../01_SFT/sft_train.py --base ../02_DPO/data/models/dpo.pt --data_dir ../04_CoT/data/cot --T 256 ...
@@ -23,7 +26,8 @@ import os
 
 import numpy as np
 
-from cot_task import eval_pairs, make_prompt, make_trace, split_pairs
+from cot_task import (eval_pairs, make_direct, make_direct_prompt, make_prompt, make_trace, split_pairs,
+                      with_swaps)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SFT_DIR = os.path.join(HERE, "..", "01_SFT")
@@ -35,11 +39,15 @@ _spec.loader.exec_module(sft_prep)
 format_chat, tok, IM_END = sft_prep.format_chat, sft_prep.tok, sft_prep.IM_END
 
 
-def cot_examples(pairs):
+TASKS = {"cot": (make_prompt, make_trace), "direct": (make_direct_prompt, make_direct)}
+
+
+def task_examples(pairs, task):
+    prompt, target = TASKS[task]
     out = []
     for a, b in pairs:
-        ids, mask = format_chat([{"role": "user", "content": make_prompt(a, b)},
-                                 {"role": "assistant", "content": make_trace(a, b)}])
+        ids, mask = format_chat([{"role": "user", "content": prompt(a, b)},
+                                 {"role": "assistant", "content": target(a, b)}])
         out.append((np.array(ids, dtype=np.uint16), np.array(mask, dtype=np.uint8)))
     return out
 
@@ -72,33 +80,35 @@ def save(examples, split, out_dir):
           f"({100 * mask.mean():.1f}%)")
 
 
-def check_cot(examples, pairs):
-    """Round trip: the trained tokens of every CoT example decode to exactly the trace + <|im_end|>."""
+def check_examples(examples, pairs, task):
+    """Round trip: the trained tokens of every example decode to exactly the target + <|im_end|>."""
     for (ids, m), (a, b) in zip(examples, pairs):
         trained = ids[m == 1].tolist()
         assert trained[-1] == IM_END and m[-1] == 0, (a, b)
-        assert tok.decode(trained[:-1]) == make_trace(a, b), (a, b)
-    assert not set(pairs) & set(eval_pairs())
+        assert tok.decode(trained[:-1]) == TASKS[task][1](a, b), (a, b)
+    assert not set(pairs) & with_swaps(eval_pairs())
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
+    p.add_argument("--task", choices=list(TASKS), default="cot")
     p.add_argument("--n_val", type=int, default=200, help="CoT pairs split off for validation")
     p.add_argument("--chat_ratio", type=float, default=1.0, help="chats per CoT example (0 = CoT only)")
     p.add_argument("--max_len", type=int, default=257, help="longest chat kept (T + 1 for T=256)")
-    p.add_argument("--out_dir", default=os.path.join(HERE, "data", "cot"))
+    p.add_argument("--out_dir", default=None, help="default: data/<task>")
     args = p.parse_args()
+    args.out_dir = args.out_dir or os.path.join(HERE, "data", args.task)
 
     train_pairs, val_pairs = split_pairs(args.n_val)
-    cot_train, cot_val = cot_examples(train_pairs), cot_examples(val_pairs)
-    check_cot(cot_train, train_pairs)
-    check_cot(cot_val, val_pairs)
+    cot_train, cot_val = task_examples(train_pairs, args.task), task_examples(val_pairs, args.task)
+    check_examples(cot_train, train_pairs, args.task)
+    check_examples(cot_val, val_pairs, args.task)
     chat_train = chat_examples("train", round(args.chat_ratio * len(cot_train)), args.max_len, seed=0)
     chat_val = chat_examples("test", round(args.chat_ratio * len(cot_val)), args.max_len, seed=1)
 
     save(cot_train + chat_train, "train", args.out_dir)
     save(cot_val + chat_val, "test", args.out_dir)
-    save(cot_val, "cot_test", args.out_dir)
+    save(cot_val, f"{args.task}_test", args.out_dir)
     if chat_val:
         save(chat_val, "chat_test", args.out_dir)
 
@@ -109,7 +119,7 @@ if __name__ == "__main__":
             out += "[[" if k else "]]"
             cur = k
         out += tok.decode([x])
-    print("\nCoT example, trained part in [[ ]]:\n" + out + ("]]" if cur else ""))
+    print(f"\n{args.task} example, trained part in [[ ]]:\n" + out + ("]]" if cur else ""))
     print(f"chat example (first 200 chars): {tok.decode(chat_train[0][0].tolist())[:200]!r}" if chat_train else "")
-    print(f"\nchecks pass | {len(cot_train):,} CoT + {len(chat_train):,} chats | eval pairs held out: "
+    print(f"\nchecks pass | {len(cot_train):,} {args.task} + {len(chat_train):,} chats | eval pairs held out: "
           f"{len(eval_pairs())} | wrote {args.out_dir}")

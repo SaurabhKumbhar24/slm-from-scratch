@@ -27,11 +27,11 @@ from tqdm import tqdm
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, "..", "03_GRPO"))
 import grpo_train as gt                                         # noqa: E402
-from cot_eval import classify, evaluate_cot, sample_many       # noqa: E402
-from cot_task import cot_reward, make_prompt, split_pairs       # noqa: E402
+from cot_eval import TASKS, evaluate_cot, sample_many            # noqa: E402
+from cot_task import split_pairs                                # noqa: E402
 
 
-def cot_hooks(max_new, temperature, top_k, max_rows):
+def cot_hooks(max_new, temperature, top_k, max_rows, task="cot"):
     """The task-specific pieces of the loop. 05_Tools/tool_grpo.py passes its own (same keys), so CoT and tool
     calling run the identical GRPO loop.
       make_prompt(a, b) -> question       sample(policy, prompts, G, gen) -> [(texts, new, gen_mask)] per prompt
@@ -42,10 +42,12 @@ def cot_hooks(max_new, temperature, top_k, max_rows):
                 for texts, new in sample_many(policy, prompts, G, max_new, temperature, top_k, gen, max_rows)]
 
     def evaluate(policy, pairs, G, seed):
-        return evaluate_cot(policy, pairs, G, max_new, temperature, top_k, seed=seed, max_rows=max_rows)
+        return evaluate_cot(policy, pairs, G, max_new, temperature, top_k, seed=seed, max_rows=max_rows,
+                            task=task)
 
-    return dict(make_prompt=make_prompt, sample=sample, reward=cot_reward, classify=classify, marker="</think>",
-                evaluate=evaluate)
+    prompt_fn, reward_fn, classify_fn, _ = TASKS[task]
+    return dict(make_prompt=prompt_fn, sample=sample, reward=reward_fn, classify=classify_fn,
+                marker="</think>" if task == "cot" else "Answer:", evaluate=evaluate)
 
 
 def train(policy, ref, config, train_pairs, val_pairs, steps, prompts_per_step, G, task, lr, warmup_steps,
@@ -160,6 +162,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--preset", choices=list(PRESETS), default="local")
     p.add_argument("--name", default=None, help="file name for log/checkpoint (default: cot_grpo_<preset>)")
+    p.add_argument("--task", choices=list(TASKS), default="cot", help="direct = no-trace control")
     p.add_argument("--sft", required=True, help="CoT SFT checkpoint to start from")
     p.add_argument("--steps", type=int, default=None)
     p.add_argument("--prompts", type=int, default=None)
@@ -181,7 +184,7 @@ if __name__ == "__main__":
     cfg = PRESETS[args.preset]
     steps, prompts = args.steps or cfg["steps"], args.prompts or cfg["prompts"]
     G, lr, eval_n = args.G or cfg["G"], args.lr or cfg["lr"], args.eval_n or cfg["eval_n"]
-    name = args.name or f"cot_grpo_{args.preset}"
+    name = args.name or f"{args.task}_grpo_{args.preset}"
     device = "cuda" if torch.cuda.is_available() else "cpu"
     out_dir = os.path.join(HERE, "data", "models")
     os.makedirs(out_dir, exist_ok=True)
@@ -192,14 +195,14 @@ if __name__ == "__main__":
     torch.set_float32_matmul_precision("high")
     policy, ref, config = gt.load_policy_and_reference(args.sft, device)
     train_pairs, val_pairs = split_pairs()
-    print(f"CoT GRPO {args.preset} | {prompts} prompts x G={G} = {prompts * G} samples/step | {steps} steps | "
+    print(f"GRPO task={args.task} {args.preset} | {prompts} prompts x G={G} = {prompts * G} samples/step | {steps} steps | "
           f"{len(train_pairs)} train pairs | reward {args.reward} | lr {lr:.0e} | kl {args.kl_coef} | max_new {args.max_new} | "
           f"eval {eval_n} val pairs x {args.eval_G} | {log_path}")
 
     if device == "cuda":
         torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
-    task = cot_hooks(args.max_new, args.temperature, args.top_k, cfg["max_rows"])
+    task = cot_hooks(args.max_new, args.temperature, args.top_k, cfg["max_rows"], args.task)
     train(policy, ref, config, train_pairs, val_pairs[:eval_n], steps=steps, prompts_per_step=prompts, G=G,
           task=task, lr=lr, warmup_steps=cfg["warmup_steps"], inner_steps=args.inner_steps,
           clip_eps=args.clip_eps, kl_coef=args.kl_coef, eval_G=args.eval_G, eval_interval=cfg["eval_interval"],

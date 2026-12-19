@@ -20,6 +20,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, "..", "04_CoT"))
 from prepare_cot import chat_examples, save, sft_prep                                # noqa: E402
+from cot_task import with_swaps                                                       # noqa: E402
 from tool_task import eval_pairs, make_prompt, make_segments, split_pairs             # noqa: E402
 
 tok, IM_START, IM_END = sft_prep.tok, sft_prep.IM_START, sft_prep.IM_END
@@ -49,7 +50,7 @@ def check(examples, pairs):
         k = next(j for j in range(len(ids)) if ids[j] == IM_START and ids[j + 1:j + 1 + len(header)].tolist() == header)
         assistant = ids[k + 1 + len(header):]
         assert tok.decode(assistant[:-2].tolist()) == "".join(t for t, _ in segs), (a, b)
-    assert not set(pairs) & set(eval_pairs())
+    assert not set(pairs) & with_swaps(eval_pairs())
 
 
 if __name__ == "__main__":
