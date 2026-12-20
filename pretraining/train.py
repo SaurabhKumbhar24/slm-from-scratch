@@ -91,6 +91,7 @@ def train(
         use_compile=True,
         betas=(0.9, 0.95), fused=None,
         resume=False,
+        eval_iters=20,                             # val batches per eval
         peak_flops=312e12,                         # A100 bf16; MFU is meaningless on the GTX 1650
         prompts=("The water cycle is", "The French Revolution began", "Photosynthesis is the process"),
         ):
@@ -161,7 +162,7 @@ def train(
         is_eval = step % eval_interval == 0 or step == steps - 1
         val_loss = val_bpb = ""                    
         if is_eval:
-            val_loss = estimate_loss(model, val_loader, 20)
+            val_loss = estimate_loss(model, val_loader, eval_iters)
             val_bpb = val_loss / math.log(2) / bytes_per_token   
 
         with open(log_path, "a") as f:            
@@ -204,6 +205,15 @@ if __name__ == "__main__":
         "cloud": dict(model=dict(vocab_size=32768, d_model=768, n_head=12, n_kv_head=4, n_layer=16, context_length=1024),
                       micro_batch=32, total_batch=524_288, steps=4_768, warmup_steps=200, eval_interval=250,
                       lr=6e-4, compile=True),
+        # ~255M params on ~5B tokens (shards 0000-0049). Micro 16 fits a 40 GB card; eval_iters 40 x 16 = the same 640
+        # val windows as the 125M run (20 x 32), so val bpb is comparable.
+        "250m": dict(model=dict(vocab_size=32768, d_model=1024, n_head=16, n_kv_head=4, n_layer=20, context_length=1024),
+                     micro_batch=16, total_batch=524_288, steps=9_536, warmup_steps=400, eval_interval=250,
+                     lr=6e-4, compile=True, eval_iters=40),
+        # tiny model with the real context length: train_all.py --smoke runs the whole pipeline on it
+        "smoke": dict(model=dict(vocab_size=32768, d_model=128, n_head=4, n_kv_head=2, n_layer=2, context_length=1024),
+                      micro_batch=2, total_batch=4_096, steps=4, warmup_steps=1, eval_interval=2,
+                      lr=6e-4, compile=False, eval_iters=2),
     }
 
     p = argparse.ArgumentParser()
@@ -271,6 +281,7 @@ if __name__ == "__main__":
         betas=(0.9, 0.95),
         use_compile=use_compile,
         resume=args.resume,
+        eval_iters=cfg.get("eval_iters", 20),
     )
     peak = torch.cuda.max_memory_allocated() / 1e9 if device == "cuda" else 0.0
     print(f"done in {time.time() - t0:.0f}s, peak GPU memory {peak:.2f} GB")

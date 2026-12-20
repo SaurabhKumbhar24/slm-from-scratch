@@ -228,6 +228,7 @@ if __name__ == "__main__":
     p.add_argument("--steps", type=int, default=None)
     p.add_argument("--pairs", type=int, default=None, help="pairs per micro-batch")
     p.add_argument("--accum", type=int, default=None)
+    p.add_argument("--eval_iters", type=int, default=None, help="val batches per eval")
     p.add_argument("--lr", type=float, default=None)
     p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=None)
     args = p.parse_args()
@@ -260,7 +261,7 @@ if __name__ == "__main__":
     t0 = time.time()
     train(policy, ref, config, train_loader, val_loader, steps=steps, lr=lr,
           warmup_steps=cfg["warmup_steps"], grad_accum_steps=accum, beta=args.beta,
-          eval_interval=cfg["eval_interval"], eval_iters=cfg["eval_iters"], log_path=log_path,
+          eval_interval=cfg["eval_interval"], eval_iters=args.eval_iters or cfg["eval_iters"], log_path=log_path,
           save_path=save_path, use_compile=use_compile)
     peak = torch.cuda.max_memory_allocated() / 1e9 if device == "cuda" else 0.0
     print(f"done in {time.time() - t0:.0f}s, peak GPU memory {peak:.2f} GB")

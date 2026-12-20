@@ -202,6 +202,7 @@ if __name__ == "__main__":
     p.add_argument("--accum", type=int, default=None)
     p.add_argument("--lr", type=float, default=None)
     p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=None)
+    p.add_argument("--seed", type=int, default=0, help="order of the training examples (repeat runs: 1, 2, ...)")
     p.add_argument("--resume", action="store_true")
     args = p.parse_args()
 
@@ -219,12 +220,12 @@ if __name__ == "__main__":
     log_path = os.path.join(out_dir, f"log_{name}.csv")
     save_path = os.path.join(out_dir, f"{name}.pt")
 
-    train_loader = SFTLoader(args.data_dir, "train", micro_batch, T, device, seed=0)
+    train_loader = SFTLoader(args.data_dir, "train", micro_batch, T, device, seed=args.seed)
     val_loader = SFTLoader(args.data_dir, "test", micro_batch, T, device, seed=1234)   # fixed val exam
     steps = args.steps or cfg["steps"] or train_loader.batches_per_epoch() // accum      # 1 epoch
 
     # 1. start from the pretrained weights (model + config only; not the optimizer)
-    torch.manual_seed(0)
+    torch.manual_seed(args.seed)
     torch.set_float32_matmul_precision("high")
     base = torch.load(args.base, map_location="cpu", weights_only=False)
     config = base["config"]
@@ -238,7 +239,7 @@ if __name__ == "__main__":
     print(f"SFT {args.preset} | base {os.path.basename(args.base)} | {n_params:,} params | "
           f"{micro_batch} x {accum} = {micro_batch * accum} conversations/step, T={T} | {steps:,} steps "
           f"({steps * micro_batch * accum / train_loader.n_conv:.2f} epochs) | lr {lr:.0e} | "
-          f"compile {use_compile} | {log_path}")
+          f"compile {use_compile} | seed {args.seed} | {log_path}")
 
     if device == "cuda":
         torch.cuda.reset_peak_memory_stats()
