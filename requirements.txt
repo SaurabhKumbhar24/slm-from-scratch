@@ -8,3 +8,6 @@ pandas>=2.0
 matplotlib>=3.8
 # post-training/01_SFT/prepare_data.py (also tokenizer/train_fineweb.py, pretraining/prepare_*.py):
 datasets>=3.0
+
+# evaluation/hellaswag.py, only for the Hugging Face baselines (GPT-2, SmolLM2):
+transformers>=4.45

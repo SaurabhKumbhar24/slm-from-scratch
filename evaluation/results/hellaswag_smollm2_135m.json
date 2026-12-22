@@ -1,0 +1,16 @@
+{
+  "name": "smollm2_135m",
+  "model": "HuggingFaceTB/SmolLM2-135M",
+  "params": 134515008,
+  "n": 10042,
+  "acc": 0.35610436168094006,
+  "acc_stderr": 0.004778441567212861,
+  "acc_norm": 0.4372634933280223,
+  "acc_norm_stderr": 0.004950100845423683,
+  "acc_norm_by_split": {
+    "indomain": 0.4443111377724455,
+    "zeroshot": 0.43027177147391393
+  },
+  "sec": 2082,
+  "peak_gpu_gb": 1.28
+}

@@ -1,0 +1,16 @@
+{
+  "name": "m250_combined_grpo",
+  "model": "data/models/checkpoints/m250_combined_grpo_s1.pt",
+  "params": 255108096,
+  "n": 10042,
+  "acc": 0.3053176658036248,
+  "acc_stderr": 0.004595777405548209,
+  "acc_norm": 0.34266082453694485,
+  "acc_norm_stderr": 0.004736056525688815,
+  "acc_norm_by_split": {
+    "indomain": 0.34513097380523894,
+    "zeroshot": 0.3402102757389407
+  },
+  "sec": 2535,
+  "peak_gpu_gb": 1.62
+}

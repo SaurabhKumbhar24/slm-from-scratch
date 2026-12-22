@@ -1,0 +1,16 @@
+{
+  "name": "m250_base",
+  "model": "data/models/checkpoints/m250_main.pt",
+  "params": 255108096,
+  "n": 10042,
+  "acc": 0.30780720971917946,
+  "acc_stderr": 0.004606200320714476,
+  "acc_norm": 0.35371439952200756,
+  "acc_norm_stderr": 0.0047712096636315544,
+  "acc_norm_by_split": {
+    "indomain": 0.35752849430113975,
+    "zeroshot": 0.34993056933148187
+  },
+  "sec": 2362,
+  "peak_gpu_gb": 1.62
+}

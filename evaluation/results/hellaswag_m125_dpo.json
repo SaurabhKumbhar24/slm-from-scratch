@@ -1,0 +1,16 @@
+{
+  "name": "m125_dpo",
+  "model": "../post-training/02_DPO/data/models/dpo.pt",
+  "params": 125854464,
+  "n": 10042,
+  "acc": 0.2849034056960765,
+  "acc_stderr": 0.0045042352673281705,
+  "acc_norm": 0.29944234216291576,
+  "acc_norm_stderr": 0.004570549737580238,
+  "acc_norm_by_split": {
+    "indomain": 0.29734053189362125,
+    "zeroshot": 0.3015274747073993
+  },
+  "sec": 1460,
+  "peak_gpu_gb": 1.09
+}

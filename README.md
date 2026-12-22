@@ -64,6 +64,28 @@ vocabulary.
 
 ![Pretraining curves](docs/fig4_pretraining.png)
 
+### HellaSwag
+
+General knowledge, measured on all 10,042 HellaSwag validation questions: pick the most likely of four endings
+(random guessing: 25%). Every model was scored by the same script (`evaluation/hellaswag.py`), using the total
+log-probability of each ending divided by its length in characters, so tokenizers don't matter. GPT-2's score matches
+its published lm-evaluation-harness result.
+
+| Model | Parameters | Training tokens | HellaSwag (acc_norm) |
+|---|---|---|---|
+| SmolLM2-135M | 135M | ~2T | 43.7 ± 0.5 |
+| **This project, 250M base** | 255M | 5B | **35.4 ± 0.5** |
+| GPT-2 | 124M | ~10B | 31.3 ± 0.5 |
+| **This project, 125M base** | 126M | 2.5B | **29.8 ± 0.5** |
+| This project, 250M after SFT + DPO | 255M | 5B | 34.4 ± 0.5 |
+| This project, 250M combined model (+ task SFT + GRPO) | 255M | 5B | 34.3 ± 0.5 |
+| This project, 125M after SFT + DPO | 126M | 2.5B | 29.9 ± 0.5 |
+
+The 125M model is close to GPT-2 with a quarter of its training data, and the 250M model passes it. Data matters most at
+this size: SmolLM2 saw about 800 times more tokens. Chat post-training (SFT + DPO) costs the 250M model 1.0 point
+(paired test on the same questions: z = -3.2), and the 125M model nothing (+0.1). Teaching the combined model its
+skills on top of that costs nothing more (-0.1 against the DPO model).
+
 ## What is in this repo
 
 | Folder | Contents |
@@ -76,6 +98,7 @@ vocabulary.
 | `post-training/04_CoT/` | addition and letter-counting tasks, traces, rewards, evaluation, GRPO |
 | `post-training/05_Tools/` | calculator calls with a tool loop |
 | `post-training/06_Combined/` | one model with chat, traces, the calculator and letter counting |
+| `evaluation/` | HellaSwag for this project's checkpoints and Hugging Face baselines, with the results |
 | `train_all.py` | runs the whole pipeline with one command |
 
 Each stage also has notebooks that build it up step by step.
@@ -115,5 +138,4 @@ is synthetic.
 ## Next
 
 - Export the 250M combined model to GGUF and run it on an iPhone.
-- HellaSwag against GPT-2 124M and SmolLM2 135M.
 - The paper: *Format or skill? What post-training teaches small LMs trained from scratch.*

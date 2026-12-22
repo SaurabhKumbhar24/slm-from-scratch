@@ -1,0 +1,16 @@
+{
+  "name": "m125_base",
+  "model": "../pretraining/data/models_cloud/main.pt",
+  "params": 125854464,
+  "n": 10042,
+  "acc": 0.28380800637323245,
+  "acc_stderr": 0.004499009848043748,
+  "acc_norm": 0.2983469428400717,
+  "acc_norm_stderr": 0.004565747588231288,
+  "acc_norm_by_split": {
+    "indomain": 0.29734053189362125,
+    "zeroshot": 0.29934536798254313
+  },
+  "sec": 1316,
+  "peak_gpu_gb": 1.09
+}

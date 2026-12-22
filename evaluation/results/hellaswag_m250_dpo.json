@@ -1,0 +1,16 @@
+{
+  "name": "m250_dpo",
+  "model": "data/models/checkpoints/m250_dpo.pt",
+  "params": 255108096,
+  "n": 10042,
+  "acc": 0.3071101374228241,
+  "acc_stderr": 0.004603297798198206,
+  "acc_norm": 0.34355706034654454,
+  "acc_norm_stderr": 0.004739012140916834,
+  "acc_norm_by_split": {
+    "indomain": 0.34233153369326136,
+    "zeroshot": 0.34477286252727635
+  },
+  "sec": 2484,
+  "peak_gpu_gb": 1.62
+}
