@@ -1,0 +1,133 @@
+{
+  "checkpoint": "m125_tool_grpo_s1.pt",
+  "n_pairs": 99,
+  "G": 4,
+  "temperature": 0.7,
+  "top_k": 50,
+  "wordings": {
+    "trained": "What is {a} + {b}?",
+    "add": "Add {a} and {b}.",
+    "sum_of": "What is the sum of {a} and {b}?",
+    "compact": "{a}+{b}=?"
+  },
+  "cues": {
+    "cot": " Show your steps.",
+    "tool": " Use the calculator.",
+    "direct": " Answer with only the number."
+  },
+  "results": {
+    "tool": {
+      "trained": {
+        "success": 0.9924242424242424,
+        "format": 1.0,
+        "n_answers": 396,
+        "kinds": {
+          "answer": 0.005050505050505051,
+          "copy": 0.0025252525252525255,
+          "correct": 0.9924242424242424
+        },
+        "examples": [
+          {
+            "question": "What is 49 + 97? Use the calculator.",
+            "answer": 146,
+            "text": "<tool>calc(49+97)</tool>\n<result>146</result>\nAnswer: 146"
+          },
+          {
+            "question": "What is 53 + 5? Use the calculator.",
+            "answer": 58,
+            "text": "<tool>calc(53+5)</tool>\n<result>58</result>\nAnswer: 58"
+          },
+          {
+            "question": "What is 33 + 65? Use the calculator.",
+            "answer": 98,
+            "text": "<tool>calc(33+65)</tool>\n<result>98</result>\nAnswer: 98"
+          }
+        ]
+      },
+      "add": {
+        "success": 0.9141414141414141,
+        "format": 0.9242424242424242,
+        "n_answers": 396,
+        "kinds": {
+          "answer": 0.0025252525252525255,
+          "bad_call": 0.07575757575757576,
+          "copy": 0.007575757575757576,
+          "correct": 0.9141414141414141
+        },
+        "examples": [
+          {
+            "question": "Add 49 and 97. Use the calculator.",
+            "answer": 146,
+            "text": "<tool>calc(49+97)</tool>\n<result>146</result>\nAnswer: 146"
+          },
+          {
+            "question": "Add 53 and 5. Use the calculator.",
+            "answer": 58,
+            "text": "<tool>calc(53+5)</tool>\n<result>58</result>\nAnswer: 58"
+          },
+          {
+            "question": "Add 33 and 65. Use the calculator.",
+            "answer": 98,
+            "text": "<tool>calc(33+65)</tool>\n<result>98</result>\nAnswer: 98"
+          }
+        ]
+      },
+      "sum_of": {
+        "success": 0.8409090909090909,
+        "format": 0.8484848484848485,
+        "n_answers": 396,
+        "kinds": {
+          "bad_call": 0.15151515151515152,
+          "copy": 0.007575757575757576,
+          "correct": 0.8409090909090909
+        },
+        "examples": [
+          {
+            "question": "What is the sum of 49 and 97? Use the calculator.",
+            "answer": 146,
+            "text": "<tool>calc(49+97)</tool>\n<result>146</result>\nAnswer: 146"
+          },
+          {
+            "question": "What is the sum of 53 and 5? Use the calculator.",
+            "answer": 58,
+            "text": "<tool>calc(53+5)</tool>\n<result>58</result>\nAnswer: 58"
+          },
+          {
+            "question": "What is the sum of 33 and 65? Use the calculator.",
+            "answer": 98,
+            "text": "<tool>calc(33+65)</tool>\n<result>98</result>\nAnswer: 98"
+          }
+        ]
+      },
+      "compact": {
+        "success": 0.9242424242424242,
+        "format": 0.9267676767676768,
+        "n_answers": 396,
+        "kinds": {
+          "bad_call": 0.06818181818181818,
+          "copy": 0.0025252525252525255,
+          "correct": 0.9242424242424242,
+          "no_call": 0.005050505050505051
+        },
+        "examples": [
+          {
+            "question": "49+97=? Use the calculator.",
+            "answer": 146,
+            "text": "<tool>calc(49+97)</tool>\n<result>146</result>\nAnswer: 146"
+          },
+          {
+            "question": "53+5=? Use the calculator.",
+            "answer": 58,
+            "text": "<tool>calc(53+5)</tool>\n<result>58</result>\nAnswer: 58"
+          },
+          {
+            "question": "33+65=? Use the calculator.",
+            "answer": 98,
+            "text": "<tool>calc(33+65)</tool>\n<result>98</result>\nAnswer: 98"
+          }
+        ]
+      }
+    }
+  },
+  "sec": 423
+}

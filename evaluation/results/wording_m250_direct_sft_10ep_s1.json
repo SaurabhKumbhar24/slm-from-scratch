@@ -1,0 +1,127 @@
+{
+  "checkpoint": "m250_direct_sft_10ep_s1.pt",
+  "n_pairs": 99,
+  "G": 4,
+  "temperature": 0.7,
+  "top_k": 50,
+  "wordings": {
+    "trained": "What is {a} + {b}?",
+    "add": "Add {a} and {b}.",
+    "sum_of": "What is the sum of {a} and {b}?",
+    "compact": "{a}+{b}=?"
+  },
+  "cues": {
+    "cot": " Show your steps.",
+    "tool": " Use the calculator.",
+    "direct": " Answer with only the number."
+  },
+  "results": {
+    "direct": {
+      "trained": {
+        "success": 0.9494949494949495,
+        "format": 1.0,
+        "n_answers": 396,
+        "kinds": {
+          "correct": 0.9494949494949495,
+          "wrong": 0.050505050505050504
+        },
+        "examples": [
+          {
+            "question": "What is 49 + 97? Answer with only the number.",
+            "answer": 146,
+            "text": "Answer: 146"
+          },
+          {
+            "question": "What is 53 + 5? Answer with only the number.",
+            "answer": 58,
+            "text": "Answer: 58"
+          },
+          {
+            "question": "What is 33 + 65? Answer with only the number.",
+            "answer": 98,
+            "text": "Answer: 98"
+          }
+        ]
+      },
+      "add": {
+        "success": 0.23737373737373738,
+        "format": 0.9924242424242424,
+        "n_answers": 396,
+        "kinds": {
+          "correct": 0.23737373737373738,
+          "wrong": 0.7626262626262627
+        },
+        "examples": [
+          {
+            "question": "Add 49 and 97. Answer with only the number.",
+            "answer": 146,
+            "text": "Answer: 146"
+          },
+          {
+            "question": "Add 53 and 5. Answer with only the number.",
+            "answer": 58,
+            "text": "Answer: 58"
+          },
+          {
+            "question": "Add 33 and 65. Answer with only the number.",
+            "answer": 98,
+            "text": "Answer: 108"
+          }
+        ]
+      },
+      "sum_of": {
+        "success": 0.24242424242424243,
+        "format": 1.0,
+        "n_answers": 396,
+        "kinds": {
+          "correct": 0.24242424242424243,
+          "wrong": 0.7575757575757576
+        },
+        "examples": [
+          {
+            "question": "What is the sum of 49 and 97? Answer with only the number.",
+            "answer": 146,
+            "text": "Answer: 142"
+          },
+          {
+            "question": "What is the sum of 53 and 5? Answer with only the number.",
+            "answer": 58,
+            "text": "Answer: 58"
+          },
+          {
+            "question": "What is the sum of 33 and 65? Answer with only the number.",
+            "answer": 98,
+            "text": "Answer: 107"
+          }
+        ]
+      },
+      "compact": {
+        "success": 0.13383838383838384,
+        "format": 0.9393939393939394,
+        "n_answers": 396,
+        "kinds": {
+          "correct": 0.13383838383838384,
+          "wrong": 0.8661616161616161
+        },
+        "examples": [
+          {
+            "question": "49+97=? Answer with only the number.",
+            "answer": 146,
+            "text": "Answer: 125"
+          },
+          {
+            "question": "53+5=? Answer with only the number.",
+            "answer": 58,
+            "text": "Answer: 62"
+          },
+          {
+            "question": "33+65=? Answer with only the number.",
+            "answer": 98,
+            "text": "Answer: 97"
+          }
+        ]
+      }
+    }
+  },
+  "sec": 658
+}

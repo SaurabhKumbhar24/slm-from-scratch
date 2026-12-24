@@ -1,0 +1,139 @@
+{
+  "checkpoint": "m250_cot_grpo_s1.pt",
+  "n_pairs": 99,
+  "G": 4,
+  "temperature": 0.7,
+  "top_k": 50,
+  "wordings": {
+    "trained": "What is {a} + {b}?",
+    "add": "Add {a} and {b}.",
+    "sum_of": "What is the sum of {a} and {b}?",
+    "compact": "{a}+{b}=?"
+  },
+  "cues": {
+    "cot": " Show your steps.",
+    "tool": " Use the calculator.",
+    "direct": " Answer with only the number."
+  },
+  "results": {
+    "cot": {
+      "trained": {
+        "success": 0.9772727272727273,
+        "format": 1.0,
+        "n_answers": 396,
+        "kinds": {
+          "answer": 0.010101010101010102,
+          "copy": 0.007575757575757576,
+          "correct": 0.9772727272727273,
+          "digit_sum": 0.005050505050505051
+        },
+        "examples": [
+          {
+            "question": "What is 49 + 97? Show your steps.",
+            "answer": 146,
+            "text": "<think>\nones: 9 + 7 = 16, write 6, carry 1\ntens: 4 + 9 + 1 = 14, write 4, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 146"
+          },
+          {
+            "question": "What is 53 + 5? Show your steps.",
+            "answer": 58,
+            "text": "<think>\nones: 3 + 5 = 8, write 8, carry 0\ntens: 5 + 0 + 0 = 5, write 5, carry 0\n</think>\nAnswer: 58"
+          },
+          {
+            "question": "What is 33 + 65? Show your steps.",
+            "answer": 98,
+            "text": "<think>\nones: 3 + 5 = 8, write 8, carry 0\ntens: 3 + 6 + 0 = 9, write 9, carry 0\n</think>\nAnswer: 98"
+          }
+        ]
+      },
+      "add": {
+        "success": 0.5782828282828283,
+        "format": 0.9924242424242424,
+        "n_answers": 396,
+        "kinds": {
+          "answer": 0.0025252525252525255,
+          "copy": 0.4015151515151515,
+          "correct": 0.5782828282828283,
+          "digit_sum": 0.007575757575757576,
+          "no_format": 0.010101010101010102
+        },
+        "examples": [
+          {
+            "question": "Add 49 and 97. Show your steps.",
+            "answer": 146,
+            "text": "<think>\nones: 9 + 7 = 16, write 6, carry 1\ntens: 7 + 9 + 1 = 17, write 7, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 176"
+          },
+          {
+            "question": "Add 53 and 5. Show your steps.",
+            "answer": 58,
+            "text": "<think>\nones: 5 + 5 = 10, write 0, carry 1\ntens: 3 + 0 + 1 = 4, write 4, carry 0\n</think>\nAnswer: 40"
+          },
+          {
+            "question": "Add 33 and 65. Show your steps.",
+            "answer": 98,
+            "text": "<think>\nones: 3 + 5 = 8, write 8, carry 0\ntens: 8 + 6 + 0 = 14, write 4, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 148"
+          }
+        ]
+      },
+      "sum_of": {
+        "success": 0.6262626262626263,
+        "format": 1.0,
+        "n_answers": 396,
+        "kinds": {
+          "answer": 0.005050505050505051,
+          "copy": 0.3611111111111111,
+          "correct": 0.6237373737373737,
+          "digit_sum": 0.007575757575757576,
+          "lucky": 0.0025252525252525255
+        },
+        "examples": [
+          {
+            "question": "What is the sum of 49 and 97? Show your steps.",
+            "answer": 146,
+            "text": "<think>\nones: 7 + 7 = 14, write 4, carry 1\ntens: 9 + 9 + 1 = 19, write 9, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 194"
+          },
+          {
+            "question": "What is the sum of 53 and 5? Show your steps.",
+            "answer": 58,
+            "text": "<think>\nones: 3 + 5 = 8, write 8, carry 0\ntens: 5 + 0 + 0 = 5, write 5, carry 0\n</think>\nAnswer: 58"
+          },
+          {
+            "question": "What is the sum of 33 and 65? Show your steps.",
+            "answer": 98,
+            "text": "<think>\nones: 3 + 5 = 8, write 8, carry 0\ntens: 8 + 6 + 0 = 14, write 4, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 148"
+          }
+        ]
+      },
+      "compact": {
+        "success": 0.4823232323232323,
+        "format": 0.9974747474747475,
+        "n_answers": 396,
+        "kinds": {
+          "answer": 0.010101010101010102,
+          "copy": 0.4696969696969697,
+          "correct": 0.4772727272727273,
+          "digit_sum": 0.005050505050505051,
+          "lucky": 0.005050505050505051,
+          "no_format": 0.03282828282828283
+        },
+        "examples": [
+          {
+            "question": "49+97=? Show your steps.",
+            "answer": 146,
+            "text": "<think>\nones: 9 + 7 = 16, write 6, carry 1\ntens: 4 + 9 + 1 = 14, write 4, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 146"
+          },
+          {
+            "question": "53+5=? Show your steps.",
+            "answer": 58,
+            "text": "<think>\nones: 7 + 5 = 12, write 2, carry 1\ntens: 5 + 0 + 1 = 6, write 6, carry 0\n</think>\nAnswer: 62"
+          },
+          {
+            "question": "33+65=? Show your steps.",
+            "answer": 98,
+            "text": "<think>\nones: 3 + 5 = 8, write 8, carry 0\ntens: 3 + 6 + 0 = 9, write 9, carry 0\n</think>\nAnswer: 98"
+          }
+        ]
+      }
+    }
+  },
+  "sec": 3931
+}

@@ -1,0 +1,253 @@
+{
+  "checkpoint": "m125_combined_grpo_s2.pt",
+  "n_pairs": 99,
+  "G": 4,
+  "temperature": 0.7,
+  "top_k": 50,
+  "wordings": {
+    "trained": "What is {a} + {b}?",
+    "add": "Add {a} and {b}.",
+    "sum_of": "What is the sum of {a} and {b}?",
+    "compact": "{a}+{b}=?"
+  },
+  "cues": {
+    "cot": " Show your steps.",
+    "tool": " Use the calculator.",
+    "direct": " Answer with only the number."
+  },
+  "results": {
+    "cot": {
+      "trained": {
+        "success": 0.9494949494949495,
+        "format": 1.0,
+        "n_answers": 396,
+        "kinds": {
+          "answer": 0.03787878787878788,
+          "copy": 0.0025252525252525255,
+          "correct": 0.9444444444444444,
+          "digit_sum": 0.010101010101010102,
+          "lucky": 0.005050505050505051
+        },
+        "examples": [
+          {
+            "question": "What is 49 + 97? Show your steps.",
+            "answer": 146,
+            "text": "<think>\nones: 9 + 7 = 16, write 6, carry 1\ntens: 4 + 9 + 1 = 14, write 4, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 146"
+          },
+          {
+            "question": "What is 53 + 5? Show your steps.",
+            "answer": 58,
+            "text": "<think>\nones: 3 + 5 = 8, write 8, carry 0\ntens: 5 + 0 + 0 = 5, write 5, carry 0\n</think>\nAnswer: 58"
+          },
+          {
+            "question": "What is 33 + 65? Show your steps.",
+            "answer": 98,
+            "text": "<think>\nones: 3 + 5 = 8, write 8, carry 0\ntens: 3 + 6 + 0 = 9, write 9, carry 0\n</think>\nAnswer: 98"
+          }
+        ]
+      },
+      "add": {
+        "success": 0.3106060606060606,
+        "format": 0.9797979797979798,
+        "n_answers": 396,
+        "kinds": {
+          "answer": 0.010101010101010102,
+          "copy": 0.5126262626262627,
+          "correct": 0.3005050505050505,
+          "digit_sum": 0.010101010101010102,
+          "lucky": 0.010101010101010102,
+          "no_format": 0.15656565656565657
+        },
+        "examples": [
+          {
+            "question": "Add 49 and 97. Show your steps.",
+            "answer": 146,
+            "text": "<think>\nones: 7 + 7 = 14, write 4, carry 1\ntens: 1 + 9 + 1 = 11, write 1, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 114"
+          },
+          {
+            "question": "Add 53 and 5. Show your steps.",
+            "answer": 58,
+            "text": "<think>\nones: 3 + 5 = 8, write 8, carry 0\ntens: 0 + 0 + 0 = 0, write 0, carry 0\n</think>\nAnswer: 8"
+          },
+          {
+            "question": "Add 33 and 65. Show your steps.",
+            "answer": 98,
+            "text": "<think>\nones: 3 + 3 = 6, write 6, carry 0\ntens: 7 + 5 + 0 = 12, write 2, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 126"
+          }
+        ]
+      },
+      "sum_of": {
+        "success": 0.6641414141414141,
+        "format": 1.0,
+        "n_answers": 396,
+        "kinds": {
+          "answer": 0.045454545454545456,
+          "copy": 0.22727272727272727,
+          "correct": 0.648989898989899,
+          "digit_sum": 0.020202020202020204,
+          "lucky": 0.015151515151515152,
+          "no_format": 0.04292929292929293
+        },
+        "examples": [
+          {
+            "question": "What is the sum of 49 and 97? Show your steps.",
+            "answer": 146,
+            "text": "<think>\nones: 9 + 7 = 16, write 6, carry 1\ntens: 4 + 9 + 1 = 14, write 4, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 146"
+          },
+          {
+            "question": "What is the sum of 53 and 5? Show your steps.",
+            "answer": 58,
+            "text": "<think>\nones: 3 + 5 = 8, write 8, carry 0\ntens: 5 + 0 + 0 = 5, write 5, carry 0\n</think>\nAnswer: 58"
+          },
+          {
+            "question": "What is the sum of 33 and 65? Show your steps.",
+            "answer": 98,
+            "text": "<think>\nones: 3 + 6 = 9, write 9, carry 0\ntens: 3 + 5 + 0 = 8, write 8, carry 0\n</think>\nAnswer: 89"
+          }
+        ]
+      },
+      "compact": {
+        "success": 0.10858585858585859,
+        "format": 0.9419191919191919,
+        "n_answers": 396,
+        "kinds": {
+          "copy": 0.2803030303030303,
+          "correct": 0.10101010101010101,
+          "digit_sum": 0.0025252525252525255,
+          "lucky": 0.007575757575757576,
+          "no_format": 0.6085858585858586
+        },
+        "examples": [
+          {
+            "question": "49+97=? Show your steps.",
+            "answer": 146,
+            "text": "<think>\nones: 7 + 7 = 14, write 4, carry 1\ntens: 9 + 9 + 1 = 19, write 9, carry 1\nhundreds: carry 1, write 1\n</think>\nAnswer: 194"
+          },
+          {
+            "question": "53+5=? Show your steps.",
+            "answer": 58,
+            "text": "<think>\nletters: t, h, i, c, k, e, d\ncount: t 0, h 0, i 0, c 0, k 0, e 0, d 0\n</think>\nAnswer: 0"
+          },
+          {
+            "question": "33+65=? Show your steps.",
+            "answer": 98,
+            "text": "<think>\nletters: s, o, l, u, b, l, e\ncount: s 0, o 0, l 0, u 0, b 0, l 0, e 0\n</think>\nAnswer: 0"
+          }
+        ]
+      }
+    },
+    "tool": {
+      "trained": {
+        "success": 0.9974747474747475,
+        "format": 1.0,
+        "n_answers": 396,
+        "kinds": {
+          "copy": 0.0025252525252525255,
+          "correct": 0.9974747474747475
+        },
+        "examples": [
+          {
+            "question": "What is 49 + 97? Use the calculator.",
+            "answer": 146,
+            "text": "<tool>calc(49+97)</tool>\n<result>146</result>\nAnswer: 146"
+          },
+          {
+            "question": "What is 53 + 5? Use the calculator.",
+            "answer": 58,
+            "text": "<tool>calc(53+5)</tool>\n<result>58</result>\nAnswer: 58"
+          },
+          {
+            "question": "What is 33 + 65? Use the calculator.",
+            "answer": 98,
+            "text": "<tool>calc(33+65)</tool>\n<result>98</result>\nAnswer: 98"
+          }
+        ]
+      },
+      "add": {
+        "success": 0.8939393939393939,
+        "format": 0.9646464646464646,
+        "n_answers": 396,
+        "kinds": {
+          "bad_call": 0.005050505050505051,
+          "copy": 0.07323232323232323,
+          "correct": 0.8914141414141414,
+          "no_call": 0.030303030303030304
+        },
+        "examples": [
+          {
+            "question": "Add 49 and 97. Use the calculator.",
+            "answer": 146,
+            "text": "<tool>calc(49+97)</tool>\n<result>146</result>\nAnswer: 146"
+          },
+          {
+            "question": "Add 53 and 5. Use the calculator.",
+            "answer": 58,
+            "text": "<tool>calc(53+5)</tool>\n<result>58</result>\nAnswer: 58"
+          },
+          {
+            "question": "Add 33 and 65. Use the calculator.",
+            "answer": 98,
+            "text": "<tool>calc(33+65)</tool>\n<result>98</result>\nAnswer: 98"
+          }
+        ]
+      },
+      "sum_of": {
+        "success": 0.9545454545454546,
+        "format": 0.9823232323232324,
+        "n_answers": 396,
+        "kinds": {
+          "answer": 0.0025252525252525255,
+          "bad_call": 0.0025252525252525255,
+          "copy": 0.027777777777777776,
+          "correct": 0.952020202020202,
+          "no_call": 0.015151515151515152
+        },
+        "examples": [
+          {
+            "question": "What is the sum of 49 and 97? Use the calculator.",
+            "answer": 146,
+            "text": "<tool>calc(49+97)</tool>\n<result>146</result>\nAnswer: 146"
+          },
+          {
+            "question": "What is the sum of 53 and 5? Use the calculator.",
+            "answer": 58,
+            "text": "<tool>calc(53+5)</tool>\n<result>58</result>\nAnswer: 58"
+          },
+          {
+            "question": "What is the sum of 33 and 65? Use the calculator.",
+            "answer": 98,
+            "text": "<tool>calc(33+65)</tool>\n<result>98</result>\nAnswer: 98"
+          }
+        ]
+      },
+      "compact": {
+        "success": 0.5075757575757576,
+        "format": 0.5075757575757576,
+        "n_answers": 396,
+        "kinds": {
+          "bad_call": 0.09343434343434344,
+          "correct": 0.5075757575757576,
+          "no_call": 0.398989898989899
+        },
+        "examples": [
+          {
+            "question": "49+97=? Use the calculator.",
+            "answer": 146,
+            "text": "<tool>calc(49+97)</tool>\n<result>146</result>\nAnswer: 146"
+          },
+          {
+            "question": "53+5=? Use the calculator.",
+            "answer": 58,
+            "text": "Thecalc(25+5) is the correct calc."
+          },
+          {
+            "question": "33+65=? Use the calculator.",
+            "answer": 98,
+            "text": "<tool>calc(33+65)</tool>\n<result>98</result>\nAnswer: 98"
+          }
+        ]
+      }
+    }
+  },
+  "sec": 2624
+}
