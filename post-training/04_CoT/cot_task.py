@@ -86,6 +86,27 @@ def classify(text, a, b):
     return err or "answer"                                      # right trace, wrong Answer line
 
 
+FILLER_TOKENS = 40          # the longest trace body (with a hundreds line) is 40 tokens, the shorter one 30
+FILLER = " ".join(["."] * FILLER_TOKENS)        # "." then " ." x 39: one token each
+
+
+def make_filler(a, b):
+    """Filler-token control (Pfau et al., 2024): the CoT prompt and the CoT layout, but the steps are replaced by a
+    fixed run of dots. The model gets at least as many tokens to compute in as with the real trace, and the length
+    says nothing about the sum. If filler does as well as the trace, the trace's content does not matter."""
+    return f"<think>\n{FILLER}\n</think>\nAnswer: {a + b}"
+
+
+def classify_filler(text, a, b):
+    """no_format (no </think>), not_filler (something other than the dots inside <think>), answer (wrong), correct."""
+    if "</think>" not in text:
+        return "no_format"
+    inner = text.split("</think>", 1)[0].split("<think>", 1)[-1]
+    if set(inner.split()) - {"."}:
+        return "not_filler"
+    return "correct" if cot_reward(text, a + b) == 1.0 else "answer"
+
+
 def classify_direct(text, a, b):
     if not re.search(r"Answer: -?\d+", text):
         return "no_format"
@@ -128,4 +149,8 @@ if __name__ == "__main__":
     assert len(set(train)) == len(train) and len(set(val)) == len(val) == 200
     assert {n for p in train for n in p} == set(range(100))      # every number still appears in training
     assert all(direct_reward(make_direct(a, b), a + b) == 1.0 for a, b in train)
+    assert all(classify_filler(make_filler(a, b), a, b) == "correct" for a, b in train)
+    assert classify_filler(make_filler(49, 97).replace("146", "145"), 49, 97) == "answer"
+    assert classify_filler(make_trace(49, 97), 49, 97) == "not_filler"
+    assert classify_filler("Answer: 146", 49, 97) == "no_format"
     print(f"cot_task checks pass | train {len(train)} | val {len(val)} | eval {len(ev)}")

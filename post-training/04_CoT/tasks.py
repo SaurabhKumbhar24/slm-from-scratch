@@ -46,6 +46,8 @@ TASKS = {
                 _add_splits, _carry, "2-digit"),
     "direct": Task(add.make_direct_prompt, add.make_direct, _plus, add.direct_reward, add.classify_direct, "Answer:",
                    "Answer:", _add_splits, _carry, "2-digit"),
+    "filler": Task(add.make_prompt, add.make_filler, _plus, add.cot_reward, add.classify_filler, "</think>", "<think>",
+                   _add_splits, _carry, "2-digit"),
     "letters": Task(let.make_prompt, let.make_trace, let.count, add.cot_reward, let.classify, "</think>", "<think>",
                     let.splits, _counts, "words", report=spl.letter_report),
     "letters_spellfirst": Task(let.make_prompt, let.make_spell_first, let.count, add.cot_reward,

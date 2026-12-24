@@ -19,6 +19,9 @@ samples, results and summary.csv, ready for one upload:
 
 The post-training grid can also run on an existing DPO checkpoint (same stages, so both sizes can be compared):
     python train_all.py --tag m125 --dpo post-training/02_DPO/data/models/dpo.pt
+
+--only <regex> runs just the stages whose names match, plus what they need (needs --dpo). The filler-token control:
+    python train_all.py --tag m250 --dpo <m250_dpo.pt> --only filler
 """
 import argparse
 import csv
@@ -93,7 +96,7 @@ def post_data_stages(sft_data, dpo_data, tools, combined):
         Stage("data_tools", ["prepare_tools.py"], TOOLS, ["data_sft"], npy(tools, "train", "test", "tool_test", "chat_test")),
         Stage("data_combined", ["prepare_combined.py"], COMB, ["data_sft"], npy(combined, "train", "test", "chat_test")),
     ]
-    for task, replay in (("cot", 0), ("direct", 0), ("letters", 0), ("spell", 0), ("letters", 1),
+    for task, replay in (("cot", 0), ("direct", 0), ("filler", 0), ("letters", 0), ("spell", 0), ("letters", 1),
                          ("letters_direct", 1), ("letters_spellfirst", 1)):
         name = task + ("_replay_spell" if replay else "")
         st.append(Stage(f"data_{name}", ["prepare_cot.py", "--task", task] + (["--replay", "spell"] if replay else []),
@@ -223,12 +226,19 @@ class Grid:
                  long=True)
         self.evaluate("replay_direct_sft_10ep", s, SFT, *direct)
 
+        # filler-token control (Pfau et al., 2024): CoT prompt and layout, the steps replaced by 40 dots
+        self.sft("filler_sft", s, task_dir("filler"))
+        self.evaluate("filler_sft", s, SFT, "filler")
+        self.grpo("filler_grpo", s, "filler_sft", COT, "cot_grpo.py", ["--task", "filler"])
+        self.evaluate("filler_grpo", s, COT, "filler")
+
 
 _first = task_dir("letters_spellfirst_replay_spell")
 _ldir = task_dir("letters_direct_replay_spell")
 TESTS = {  # name -> (task, data folder for the loss columns, word set)
     "cot": ("cot", task_dir("cot"), None),
     "direct": ("direct", task_dir("direct"), None),
+    "filler": ("filler", task_dir("filler"), None),
     "tools": ("tools", os.path.join(TOOLS, "data", "tools"), None),
     "letters": ("letters", task_dir("letters"), None),
     "letters_seen": ("letters", task_dir("letters"), "--seen"),
@@ -458,11 +468,13 @@ def main():
     p.add_argument("--dpo", default=None, help="start from this DPO checkpoint: no pretraining, SFT or DPO")
     p.add_argument("--workers", type=int, default=min(16, os.cpu_count() or 1), help="tokenizer processes")
     p.add_argument("--smoke", action="store_true", help="tiny model, a few steps per stage, files deleted at the end")
+    p.add_argument("--only", default=None, help="regex: run only the matching stages and the stages they need")
     p.add_argument("--list", action="store_true", help="print the stages and exit")
     p.add_argument("--min_disk_gb", type=float, default=None)
     args = p.parse_args()
     assert min(args.seeds) >= 1, "seeds start at 1"
     assert re.fullmatch(r"[A-Za-z0-9]+", args.tag), "--tag: letters and digits only"
+    assert not args.only or (args.dpo and not args.smoke), "--only needs --dpo (and no --smoke)"
     if args.smoke:
         args.tag, args.seeds = SMOKE_TAG, [1]
 
@@ -476,7 +488,19 @@ def main():
     grid.baseline()
     for s in args.seeds:
         grid.seed(s)
-    if args.smoke:
+    if args.only:
+        by_name = {s.name: s for s in data + grid.stages}
+        keep = {n for n in by_name if re.search(args.only, n)}
+        todo = list(keep)
+        while todo:
+            for d in by_name[todo.pop()].deps:
+                if d in by_name and d not in keep:
+                    keep.add(d)
+                    todo.append(d)
+        assert keep, f"no stage matches --only {args.only}"
+        data = [s for s in data if s.name in keep]
+        grid.stages = [s for s in grid.stages if s.name in keep]
+    if args.smoke or args.only:
         check = []
     else:
         check = [Stage("check_smoke", [os.path.join(ROOT, "train_all.py"), "--smoke"], ROOT, tries=1)]
